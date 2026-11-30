@@ -289,7 +289,7 @@ available. Nothing below the line is a finding; it is the plan for finding out.
 3. *Shortcut path fails:* fall back to a Safari upload page behind normal Access
    login (cookie-based, works in a browser by construction, more taps).
 Do not design the rest of capture around any of these until one is observed
-working on the device. Recipe: `.superpowers/sdd/2026-11-30-revision-tool/task-2-report.md`.
+working on the device. Recipe: `docs/shortcut-upload-recipe.md`.
 
 ### 7.7 What she sees
 

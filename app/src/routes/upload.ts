@@ -34,6 +34,12 @@ async function verify(secret: string, payload: string, sig: string): Promise<boo
   return bytes ? crypto.subtle.verify("HMAC", k, bytes, enc.encode(payload)) : false;
 }
 
+// Constant-time: compare SHA-256 digests (equal length) with timingSafeEqual.
+async function safeEqual(a: string, b: string): Promise<boolean> {
+  const [da, db] = await Promise.all([a, b].map((x) => crypto.subtle.digest("SHA-256", enc.encode(x))));
+  return crypto.subtle.timingSafeEqual(da, db);
+}
+
 export async function issueUploadUrl(
   env: UploadEnv,
   subject: string,
@@ -52,7 +58,8 @@ export const upload = new Hono<{ Bindings: UploadEnv }>();
 
 upload.post("/api/upload-url", async (c) => {
   const token = c.env.UPLOAD_TOKEN;
-  if (token && c.req.header("Authorization") !== `Bearer ${token}`) return c.json({ error: "unauthorized" }, 401);
+  if (!token) return c.json({ error: "upload token not configured" }, 503); // fail closed
+  if (!(await safeEqual(c.req.header("Authorization") ?? "", `Bearer ${token}`))) return c.json({ error: "unauthorized" }, 401);
   const body = await c.req.json<{ subject?: string }>().catch(() => ({} as { subject?: string }));
   try {
     return c.json(await issueUploadUrl(c.env, body.subject ?? "", new URL(c.req.url).origin));
@@ -72,9 +79,19 @@ upload.put("/api/upload", async (c) => {
   const len = Number(c.req.header("Content-Length") ?? "0");
   if (!len || len > MAX_BYTES) return c.json({ error: "Content-Length required, max 50MB" }, 413);
   const subject = key.split("/")[0];
-  await c.env.SCRIPTS.put(key, c.req.raw.body, { httpMetadata: { contentType: "application/pdf" } });
-  await c.env.DB.prepare("INSERT INTO capture (r2_key, subject, uploaded_at, status) VALUES (?, ?, ?, 'pending')")
-    .bind(key, subject, new Date().toISOString())
-    .run();
+  // Create-only: a replayed URL must not overwrite an object already consumed.
+  const stored = await c.env.SCRIPTS.put(key, c.req.raw.body, {
+    httpMetadata: { contentType: "application/pdf" },
+    onlyIf: { etagDoesNotMatch: "*" },
+  });
+  if (stored === null) return c.json({ error: "already uploaded" }, 412);
+  try {
+    await c.env.DB.prepare("INSERT INTO capture (r2_key, subject, uploaded_at, status) VALUES (?, ?, ?, 'pending')")
+      .bind(key, subject, new Date().toISOString())
+      .run();
+  } catch (e) {
+    await c.env.SCRIPTS.delete(key);
+    throw e;
+  }
   return c.json({ key }, 201);
 });
