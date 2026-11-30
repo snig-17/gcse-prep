@@ -4,6 +4,7 @@ import chem from "./data/4CH1.json";
 import phys from "./data/4PH1.json";
 import j277 from "./data/J277.json";
 import type { SpecStatement } from "./extract-sciences";
+import { ERROR_CATEGORIES } from "../src/marking/schema";
 
 export const SCIENCE_STATEMENTS: SpecStatement[] = [...bio, ...chem, ...phys];
 export const J277_STATEMENTS: SpecStatement[] = j277;
@@ -73,4 +74,14 @@ export async function seedExamPapers(db: D1Database, papers: ExamPaperSeed[] = E
     papers.map((p) => stmt.bind(p.subject, p.paperCode, p.date, p.session, p.durationMinutes, p.maxMarks, p.verified ? 1 : 0))
   );
   return papers.length;
+}
+
+/** Insert-or-update error_category from the same list the marking prompt uses, so they cannot drift. */
+export async function seedErrorCategories(db: D1Database): Promise<number> {
+  const stmt = db.prepare(
+    `INSERT INTO error_category (key, label, subject_family) VALUES (?1, ?2, ?3)
+     ON CONFLICT (key) DO UPDATE SET label = ?2, subject_family = ?3`
+  );
+  await db.batch(ERROR_CATEGORIES.map((c) => stmt.bind(c.key, c.label, c.subject_family)));
+  return ERROR_CATEGORIES.length;
 }

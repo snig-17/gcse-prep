@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { env as workerEnv } from "cloudflare:workers";
 import { diagnosePaper } from "../src/marking/claude";
+import { seedErrorCategories } from "../seed/seed";
 import type { PaperDiagnosisInput, SpecStatement } from "../src/marking/schema";
 
 const env = { ANTHROPIC_API_KEY: "test-key" };
@@ -34,16 +36,34 @@ function validResponse(usage: Record<string, number> = {}, questions: Q[] = [q({
 const responseWithStatementCode = (code: string, where: "codes" | "loss" = "codes") =>
   validResponse({}, [where === "codes"
     ? { number: "Q1", statementCodes: [code] }
-    : { number: "Q1", marksAwarded: 1, statementCodes: ["1.1.1"], losses: [{ statementCode: code, errorCategory: "knowledge_gap", explanation: "x" }] }]);
+    : { number: "Q1", marksAwarded: 1, statementCodes: ["1.1.1"], losses: [{ statementCode: code, errorCategory: "spag", explanation: "x" }] }]);
 const responseWithNoStatementsFor = (n: string) => validResponse({}, [{ number: "Q1" }, { number: n, marksAwarded: 0, statementCodes: [], losses: [] }]);
 
 let lastBody: any;
 let lastHeaders: Headers;
+// Renders a complete message as the SSE stream the API sends for stream:true.
+function sse(m: any): string {
+  const ev = (type: string, data: object) => `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`;
+  let out = ev("message_start", { message: { ...m, content: [], stop_reason: null, usage: { ...m.usage, output_tokens: 1 } } });
+  m.content.forEach((b: any, index: number) => {
+    if (b.type === "text") {
+      out += ev("content_block_start", { index, content_block: { type: "text", text: "" } });
+      out += ev("content_block_delta", { index, delta: { type: "text_delta", text: b.text } });
+    } else {
+      out += ev("content_block_start", { index, content_block: { type: "thinking", thinking: "", signature: "" } });
+      out += ev("content_block_delta", { index, delta: { type: "thinking_delta", thinking: b.thinking } });
+      out += ev("content_block_delta", { index, delta: { type: "signature_delta", signature: b.signature } });
+    }
+    out += ev("content_block_stop", { index });
+  });
+  out += ev("message_delta", { delta: { stop_reason: m.stop_reason, stop_sequence: null }, usage: { output_tokens: m.usage.output_tokens } });
+  return out + ev("message_stop", {});
+}
 function mockFetch(payload: unknown, status = 200) {
   const f = vi.fn(async (_url: any, init: any) => {
     lastBody = JSON.parse(init.body);
     lastHeaders = new Headers(init.headers);
-    return new Response(JSON.stringify(payload), { status, headers: { "content-type": "application/json" } });
+    return new Response(sse(payload), { status, headers: { "content-type": "text/event-stream" } });
   });
   vi.stubGlobal("fetch", f);
   return f;
@@ -85,16 +105,40 @@ describe("request shape", () => {
     expect(JSON.stringify(body.system)).toContain("spec statement");
   });
 
-  it("orders system blocks taxonomy, statements, mark scheme, with the breakpoint on the last (1h)", async () => {
+  it("orders system blocks taxonomy, statements, mark scheme, breakpoints on the first two only (1h)", async () => {
     const body = await captureRequestBody(() => diagnosePaper(env, aPaper()));
     const t = body.system.map((b: any) => b.text as string);
     expect(t).toHaveLength(3);
     expect(t[0]).toContain("Error taxonomy");
     expect(t[1]).toContain("Spec statement list");
     expect(t[2]).toContain("MS-SECRET-Q1");
-    expect(body.system[0].cache_control).toBeUndefined();
-    expect(body.system[1].cache_control).toBeUndefined();
-    expect(body.system[2].cache_control).toEqual({ type: "ephemeral", ttl: "1h" });
+    expect(body.system[0].cache_control).toEqual({ type: "ephemeral", ttl: "1h" });
+    expect(body.system[1].cache_control).toEqual({ type: "ephemeral", ttl: "1h" });
+    expect(body.system[2].cache_control).toBeUndefined();
+  });
+
+  it("never caches the per-paper mark scheme, which a one-request-per-paper flow would write and never read", async () => {
+    const body = await captureRequestBody(() => diagnosePaper(env, aPaper()));
+    const markScheme = body.system.find((b: any) => b.text.includes("MS-SECRET-Q1"));
+    expect(markScheme.cache_control).toBeUndefined();
+    // Every cached block must be free of per-paper content, or the entry could never be read.
+    for (const b of body.system.filter((b: any) => b.cache_control)) expect(b.text).not.toContain("MS-SECRET-Q1");
+  });
+
+  it("shares the cached blocks across papers and subjects where it can", async () => {
+    const a = await captureRequestBody(() => diagnosePaper(env, aPaper()));
+    const b = await captureRequestBody(() => diagnosePaper(env, aPaper({ markSchemeText: "different scheme", paperRef: "J277/02" })));
+    expect(b.system[0]).toEqual(a.system[0]);
+    expect(b.system[1]).toEqual(a.system[1]);
+    expect(b.system[2]).not.toEqual(a.system[2]);
+    const other = await captureRequestBody(() => diagnosePaper(env, aPaper({ subject: "4PH1" })));
+    expect(other.system[0]).toEqual(a.system[0]);
+  });
+
+  it("streams, with a budget big enough for thinking plus a long paper", async () => {
+    const body = await captureRequestBody(() => diagnosePaper(env, aPaper()));
+    expect(body.stream).toBe(true);
+    expect(body.max_tokens).toBeGreaterThanOrEqual(32000);
   });
 
   it("keeps the script and paper ref out of system and puts images in messages", async () => {
@@ -114,6 +158,44 @@ describe("request shape", () => {
       diagnosePaper(env, aPaper({ scriptImages: ["/9j/ZZZZ"], paperRef: "other", statements: [...STATEMENTS].reverse() })),
     );
     expect(JSON.stringify(b.system)).toBe(JSON.stringify(a.system));
+  });
+});
+
+describe("error taxonomy", () => {
+  const SPEC_KEYS = ["missing_unit", "sig_figs", "prefix_conversion", "no_working_shown", "described_not_explained", "command_word_ignored", "data_not_quoted", "erl_violation", "algorithm_not_specified", "assertion_not_judgement", "criteria_not_stated", "accuracy_vs_reliability", "spag"];
+
+  it("is exactly design 7.4's thirteen keys, in the prompt and the response enum", async () => {
+    const body = await captureRequestBody(() => diagnosePaper(env, aPaper()));
+    const enumKeys = body.output_config.format.schema.properties.questions.items.properties.losses.items.properties.errorCategory.enum;
+    expect([...enumKeys].sort()).toEqual([...SPEC_KEYS].sort());
+    for (const k of SPEC_KEYS) expect(body.system[0].text).toContain(`- ${k}:`);
+  });
+
+  it("seeds error_category from the same list, with a subject_family on every row", async () => {
+    await workerEnv.DB.prepare("DELETE FROM error_category").run();
+    expect(await seedErrorCategories(workerEnv.DB)).toBe(13);
+    const rows = (await workerEnv.DB.prepare("SELECT key, subject_family FROM error_category").all<{ key: string; subject_family: string }>()).results;
+    expect(rows.map((r) => r.key).sort()).toEqual([...SPEC_KEYS].sort());
+    expect(rows.every((r) => r.subject_family)).toBe(true);
+    await seedErrorCategories(workerEnv.DB); // idempotent
+    expect((await workerEnv.DB.prepare("SELECT COUNT(*) n FROM error_category").first<{ n: number }>())!.n).toBe(13);
+  });
+});
+
+describe("completeness check", () => {
+  const two = [{ number: "Q1", marksAvailable: 2, marksAwarded: 2 }, { number: "Q2", marksAvailable: 3, marksAwarded: 1 }];
+
+  it("flags, without throwing, when marks do not sum to the paper's max_marks", async () => {
+    mockFetch(validResponse({}, two));
+    const r = await diagnosePaper(env, aPaper({ expectedTotalMarks: 80 }));
+    expect(r.totalMarksMismatch).toEqual({ expected: 80, actual: 5 });
+    expect(r.questions).toHaveLength(2);
+  });
+
+  it("raises no flag when the marks sum matches, or when no total was given", async () => {
+    mockFetch(validResponse({}, two));
+    expect((await diagnosePaper(env, aPaper({ expectedTotalMarks: 5 }))).totalMarksMismatch).toBeUndefined();
+    expect((await diagnosePaper(env, aPaper())).totalMarksMismatch).toBeUndefined();
   });
 });
 
@@ -155,15 +237,15 @@ describe("validation against the spine", () => {
   });
 
   it("accepts every valid code and keeps losses", async () => {
-    mockFetch(validResponse({}, [{ number: "Q1", marksAwarded: 0, statementCodes: ["1.1.1", "2.1.1"], losses: [{ statementCode: "2.1.1", errorCategory: "logic_error", explanation: "off by one" }] }]));
+    mockFetch(validResponse({}, [{ number: "Q1", marksAwarded: 0, statementCodes: ["1.1.1", "2.1.1"], losses: [{ statementCode: "2.1.1", errorCategory: "algorithm_not_specified", explanation: "off by one" }] }]));
     const r = await diagnosePaper(env, aPaper());
     expect(r.questions[0].statementCodes).toEqual(["1.1.1", "2.1.1"]);
-    expect(r.questions[0].losses[0].errorCategory).toBe("logic_error");
+    expect(r.questions[0].losses[0].errorCategory).toBe("algorithm_not_specified");
     expect(r.questions[0].unmapped).toBe(false);
   });
 
   it("rejects an unknown error category", async () => {
-    mockFetch(validResponse({}, [{ number: "Q1", marksAwarded: 1, losses: [{ statementCode: "1.1.1", errorCategory: "vibes", explanation: "x" }] }]));
+    mockFetch(validResponse({}, [{ number: "Q1", marksAwarded: 1, losses: [{ statementCode: "1.1.1", errorCategory: "knowledge_gap", explanation: "x" }] }]));
     await expect(diagnosePaper(env, aPaper())).rejects.toThrow(/error category/i);
   });
 });

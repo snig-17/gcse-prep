@@ -1,10 +1,12 @@
 import { ERROR_CATEGORIES, type PaperDiagnosisInput, type SpecStatement } from "./schema";
 
 // Order matters for caching: everything here is stable content, assembled
-// taxonomy -> statements -> mark scheme, with the breakpoint on the LAST stable block.
+// taxonomy -> statements -> mark scheme. Breakpoints sit on the taxonomy and the statement list, the
+// blocks reused across papers; the per-paper mark scheme follows them uncached.
 // Nothing volatile (paper ref, images) may appear in system, or the prefix never hits.
 
 type SystemBlock = { type: "text"; text: string; cache_control?: { type: "ephemeral"; ttl: "1h" } };
+const BREAKPOINT = { type: "ephemeral", ttl: "1h" } as const;
 
 export function taxonomyBlock(): string {
   const cats = ERROR_CATEGORIES.map((c) => `- ${c.key}: ${c.label}`).join("\n");
@@ -49,13 +51,13 @@ export function statementsBlock(subject: string, statements: SpecStatement[]): s
 
 export function buildSystem(input: Pick<PaperDiagnosisInput, "subject" | "statements" | "markSchemeText">): SystemBlock[] {
   return [
-    { type: "text", text: taxonomyBlock() },
-    { type: "text", text: statementsBlock(input.subject, input.statements) },
-    {
-      type: "text",
-      text: `Mark scheme for this paper:\n${input.markSchemeText}`,
-      cache_control: { type: "ephemeral", ttl: "1h" },
-    },
+    // Breakpoint 1: identical across every subject.
+    { type: "text", text: taxonomyBlock(), cache_control: BREAKPOINT },
+    // Breakpoint 2: identical across every paper of a subject.
+    { type: "text", text: statementsBlock(input.subject, input.statements), cache_control: BREAKPOINT },
+    // Stable only within one paper, and we make one request per paper: caching it would pay the
+    // write premium for a read that never comes. Deliberately after the last breakpoint.
+    { type: "text", text: `Mark scheme for this paper:\n${input.markSchemeText}` },
   ];
 }
 

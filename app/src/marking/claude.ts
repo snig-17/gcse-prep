@@ -30,16 +30,16 @@ export async function diagnosePaper(env: MarkingEnv, input: PaperDiagnosisInput)
   if (input.statements.length === 0) throw new DiagnosisError("empty statement list");
 
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
-  const res = await client.beta.messages.create({
+  const res = await client.beta.messages.stream({
     model: MODEL,
-    max_tokens: 20000, // stays under the SDK's non-streaming limit
+    max_tokens: 64000, // adaptive thinking shares this budget with the JSON for every question
     thinking: { type: "adaptive" },
     output_config: { effort: "high", format: { type: "json_schema", schema: DIAGNOSIS_SCHEMA as any } },
     fallbacks: "default",
     betas: ["server-side-fallback-2026-07-01"],
     system: buildSystem(input),
     messages: buildMessages(input),
-  });
+  }).finalMessage();
 
   if (res.stop_reason === "refusal") throw new DiagnosisError("model refused the request (after fallback)");
   if (res.stop_reason === "max_tokens") throw new DiagnosisError("response truncated at max_tokens");
@@ -53,10 +53,14 @@ export async function diagnosePaper(env: MarkingEnv, input: PaperDiagnosisInput)
     throw new DiagnosisError("response was not valid JSON");
   }
 
-  return {
-    questions: validate(parsed.questions, new Set(input.statements.map((s) => s.code))),
-    cacheReadTokens: res.usage?.cache_read_input_tokens ?? 0,
-  };
+  const questions = validate(parsed.questions, new Set(input.statements.map((s) => s.code)));
+  const result: DiagnosisResult = { questions, cacheReadTokens: res.usage?.cache_read_input_tokens ?? 0 };
+  // A flag, not a throw: the student can still confirm what was found.
+  if (input.expectedTotalMarks !== undefined) {
+    const actual = questions.reduce((n, q) => n + q.marksAvailable, 0);
+    if (actual !== input.expectedTotalMarks) result.totalMarksMismatch = { expected: input.expectedTotalMarks, actual };
+  }
+  return result;
 }
 
 function validate(raw: RawQuestion[] | undefined, spine: Set<string>): QuestionDiagnosis[] {

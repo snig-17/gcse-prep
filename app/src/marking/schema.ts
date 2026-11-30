@@ -2,21 +2,23 @@
 // `unmapped` is NOT in the model's schema: it is derived in claude.ts from the codes returned,
 // so the model cannot claim a question is mapped while citing nothing (or vice versa).
 
+// Design spec 7.4: the fixed taxonomy, drawn from examiner reports. Single source of truth:
+// the prompt, the response schema's enum and the error_category seed all read this list.
+// subject_family is not fixed by the spec; it is an assignment from what each category describes.
 export const ERROR_CATEGORIES = [
-  { key: "knowledge_gap", label: "Did not know or recall the content" },
-  { key: "misread_question", label: "Misread what the question asked" },
-  { key: "command_word_ignored", label: "Did not do what the command word required (e.g. 'explain' answered as 'state')" },
-  { key: "incomplete_explanation", label: "Right idea but not developed enough for the marks" },
-  { key: "wrong_terminology", label: "Used the wrong or imprecise technical term" },
-  { key: "method_error", label: "Chose or applied the wrong method" },
-  { key: "calculation_error", label: "Correct method, arithmetic or algebra slip" },
-  { key: "rounding_error", label: "Rounded too early or to the wrong precision" },
-  { key: "sig_figs", label: "Wrong number of significant figures or decimal places" },
-  { key: "missing_unit", label: "Missing or wrong unit" },
-  { key: "no_working_shown", label: "No working shown, so method marks were not available" },
-  { key: "logic_error", label: "Algorithm, trace or program logic was wrong" },
-  { key: "syntax_error", label: "Syntax or notation error in code or pseudocode" },
-  { key: "diagram_error", label: "Diagram, graph or table drawn or labelled wrongly" },
+  { key: "missing_unit", label: "Answer given without its unit, or with the wrong unit", subject_family: "science" },
+  { key: "sig_figs", label: "Wrong number of significant figures or decimal places", subject_family: "science" },
+  { key: "prefix_conversion", label: "Slip converting between unit prefixes (milli, kilo, mega and so on)", subject_family: "science" },
+  { key: "no_working_shown", label: "No working shown, so method marks were not available", subject_family: "science" },
+  { key: "described_not_explained", label: "Described what happens but did not explain why", subject_family: "all" },
+  { key: "command_word_ignored", label: "Did not do what the command word required", subject_family: "all" },
+  { key: "data_not_quoted", label: "Did not quote data from the stimulus, table or graph to support the answer", subject_family: "science" },
+  { key: "erl_violation", label: "Used syntax outside the OCR Exam Reference Language where it was required", subject_family: "computing" },
+  { key: "algorithm_not_specified", label: "Described an approach loosely instead of specifying the algorithm step by step", subject_family: "computing" },
+  { key: "assertion_not_judgement", label: "Asserted a point without reaching a supported judgement", subject_family: "humanities" },
+  { key: "criteria_not_stated", label: "Did not state the criteria the judgement was made against", subject_family: "humanities" },
+  { key: "accuracy_vs_reliability", label: "Confused accuracy with reliability (or precision) when evaluating data", subject_family: "science" },
+  { key: "spag", label: "Spelling, punctuation or grammar cost marks where they were assessed", subject_family: "all" },
 ] as const;
 
 export type ErrorCategoryKey = (typeof ERROR_CATEGORIES)[number]["key"];
@@ -37,7 +39,12 @@ export type QuestionDiagnosis = {
   unmapped: boolean;
 };
 
-export type DiagnosisResult = { questions: QuestionDiagnosis[]; cacheReadTokens: number };
+export type DiagnosisResult = {
+  questions: QuestionDiagnosis[];
+  cacheReadTokens: number;
+  /** Present only when expectedTotalMarks was given and the marks did not sum to it: a question was likely omitted. */
+  totalMarksMismatch?: { expected: number; actual: number };
+};
 
 export type SpecStatement = {
   code: string;
@@ -54,6 +61,8 @@ export type PaperDiagnosisInput = {
   scriptImages: string[];
   /** Exists only in the request body; never persisted. */
   markSchemeText: string;
+  /** exam_paper.max_marks. When given, the returned marks are summed against it to detect an omitted question. */
+  expectedTotalMarks?: number;
   statements: SpecStatement[];
 };
 
