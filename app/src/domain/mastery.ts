@@ -26,6 +26,9 @@ export const MS_PER_DAY = 86_400_000;
 /** Default minimum days between two closed_timed correct attempts before `retained`. */
 export const DEFAULT_RETAIN_GAP_DAYS = 7;
 
+// There is deliberately no default decay interval: `applyDecay`'s interval is supplied
+// by the caller (Task 6's `intervalDays`) because it contracts as the exam approaches.
+
 function assertPositiveDays(name: string, days: number): void {
   if (!Number.isFinite(days) || days <= 0) {
     throw new RangeError(`${name} must be a positive, finite number of days (got ${days})`);
@@ -63,6 +66,10 @@ export function nextState(current: MasteryRow, attempt: Attempt, retainGapDays: 
 
   const timed = attempt.conditions === "closed_timed";
   const lastCorrectAt = laterIso(current.lastCorrectAt, atIso);
+  const updatedAt = laterIso(current.updatedAt, atIso);
+  // A correct attempt dated at or before the row's last update establishes NO timed
+  // evidence: we cannot tell a genuine late log from evidence predating a failure.
+  const late = !(attempt.at.getTime() > Date.parse(current.updatedAt));
 
   if (current.state === "retained") {
     // Passing never demotes. Only a timed pass refreshes the evidence that certified it.
@@ -74,9 +81,18 @@ export function nextState(current: MasteryRow, attempt: Attempt, retainGapDays: 
     };
   }
 
-  if (!timed) {
-    // Untimed can reach `correct` from anywhere below retained, but records no timed evidence.
-    return { ...current, state: "correct", lastCorrectAt, updatedAt: atIso };
+  if (!timed || late) {
+    // Untimed (or late-logged) can reach `correct` from anywhere below retained, but
+    // records no timed evidence. An existing anchor survives only while the row is
+    // still `correct`; from any other state it is expired (decayed/failed) and must not
+    // be laundered back into play.
+    return {
+      ...current,
+      state: "correct",
+      lastCorrectAt,
+      lastTimedCorrectAt: current.state === "correct" ? current.lastTimedCorrectAt : null,
+      updatedAt,
+    };
   }
 
   // closed_timed correct. `retained` only from `correct`, and only with a prior timed

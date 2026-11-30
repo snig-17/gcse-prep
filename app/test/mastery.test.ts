@@ -34,9 +34,13 @@ describe("nextState: brief cases", () => {
   });
 
   it("NEVER promotes to retained from closed_untimed, however many times", () => {
-    let r = row("correct", { lastCorrectAt: daysAgo(30) });
-    for (let i = 0; i < 5; i++) r = nextState(r, att({ conditions: "closed_untimed", correct: true }), 7);
-    expect(r.state).toBe("correct");
+    // Real timed anchor 30 days old and attempt times advancing a week apiece: the
+    // gap is genuinely satisfied every time, so only the condition can block promotion.
+    let r = row("correct", { lastCorrectAt: daysAgo(30), lastTimedCorrectAt: daysAgo(30) });
+    for (let i = 0; i < 5; i++) {
+      r = nextState(r, att({ conditions: "closed_untimed", correct: true, at: new Date(now.getTime() + i * 7 * DAY) }), 7);
+      expect(r.state).toBe("correct");
+    }
   });
 
   it("promotes to retained on a second closed_timed correct after the gap", () => {
@@ -57,6 +61,7 @@ describe("nextState: brief cases", () => {
   it("open-book attempts never change state", () => {
     const r = row("attempted");
     expect(nextState(r, att({ conditions: "open", correct: true }), 7)).toEqual(r);
+    expect(nextState(r, att({ conditions: "open", correct: true }), 7)).toBe(r);
   });
 });
 
@@ -77,7 +82,7 @@ describe("nextState: timed and open change nothing, in any state, right or wrong
       for (const correct of [true, false]) {
         it(`${conditions} ${correct ? "correct" : "wrong"} on ${state} returns the row untouched`, () => {
           const r = row(state, { lastCorrectAt: daysAgo(20), lastTimedCorrectAt: daysAgo(20) });
-          expect(nextState(r, att({ conditions, correct }), 7)).toEqual(r);
+          expect(nextState(r, att({ conditions, correct }), 7)).toBe(r);
         });
       }
     }
@@ -98,7 +103,7 @@ describe("nextState: timed and open change nothing, in any state, right or wrong
     const r = row("correct", { lastTimedCorrectAt: daysAgo(30) });
     const bad = att({ conditions: "closed_timed", correct: true }) as { conditions: string };
     bad.conditions = "closed-timed";
-    expect(nextState(r, bad as Attempt, 7)).toEqual(r);
+    expect(nextState(r, bad as Attempt, 7)).toBe(r);
   });
 });
 
@@ -181,14 +186,17 @@ describe("nextState: the retained gate", () => {
   });
 
   it("an attempt dated before the anchor (late-logged paper) cannot promote", () => {
-    const r = row("correct", { lastTimedCorrectAt: daysAgo(1) });
-    expect(nextState(r, att({ conditions: "closed_timed", correct: true, at: new Date(now.getTime() - 20 * DAY) }), 7).state)
-      .toBe("correct");
+    const r = row("correct", { lastTimedCorrectAt: daysAgo(1), updatedAt: daysAgo(1) });
+    const out = nextState(r, att({ conditions: "closed_timed", correct: true, at: new Date(now.getTime() - 20 * DAY) }), 7);
+    expect(out.state).toBe("correct");
+    expect(out.lastTimedCorrectAt).toBe(daysAgo(1));
   });
 
   it("a garbage anchor timestamp cannot promote (fails closed)", () => {
     const r = row("correct", { lastTimedCorrectAt: "not-a-date" });
-    expect(nextState(r, timed, 7).state).toBe("correct");
+    const out = nextState(r, timed, 7);
+    expect(out.state).toBe("correct");
+    expect(out.lastTimedCorrectAt).toBe(now.toISOString());
   });
 
   it("a longer gap is honoured", () => {
@@ -257,6 +265,56 @@ describe("nextState: a failure invalidates earlier timed evidence", () => {
   it("a wrong closed attempt on attempted stays attempted", () => {
     expect(nextState(row("attempted"), att({ conditions: "closed_timed", correct: false }), 7).state)
       .toBe("attempted");
+  });
+});
+
+describe("nextState: expired or pre-failure timed evidence cannot be laundered", () => {
+  const D = (n: number) => new Date(now.getTime() + n * DAY);
+  const timedAt = (n: number) => att({ conditions: "closed_timed", correct: true, at: D(n) });
+  const untimedAt = (n: number) => att({ conditions: "closed_untimed", correct: true, at: D(n) });
+
+  it("timed pass, 60-day decay, untimed pass, timed pass a day later: NOT retained", () => {
+    let r = nextState(row("unseen"), timedAt(0), 7);
+    expect(r.state).toBe("correct");
+    r = applyDecay(r, D(60), 14);
+    expect(r.state).toBe("decayed");
+    r = nextState(r, untimedAt(100), 7);
+    expect(r.state).toBe("correct");
+    expect(r.lastTimedCorrectAt).toBeNull();
+    r = nextState(r, timedAt(101), 7);
+    expect(r.state).toBe("correct");
+  });
+
+  it("untimed pass from attempted/unseen/decayed discards a stale anchor; from correct keeps it", () => {
+    for (const s of ["unseen", "attempted", "decayed"] as const) {
+      expect(nextState(row(s, { lastTimedCorrectAt: daysAgo(60) }), untimedAt(0), 7).lastTimedCorrectAt).toBeNull();
+    }
+    expect(nextState(row("correct", { lastTimedCorrectAt: daysAgo(60) }), untimedAt(0), 7).lastTimedCorrectAt)
+      .toBe(daysAgo(60));
+  });
+
+  it("a late-logged pass cannot restore a pre-failure anchor", () => {
+    let r = nextState(row("unseen"), timedAt(0), 7); // anchor day 0
+    r = nextState(r, att({ conditions: "closed_timed", correct: false, at: D(2) }), 7); // fail, anchor nulled
+    r = nextState(r, untimedAt(3), 7); // correct, no anchor
+    r = nextState(r, timedAt(1), 7); // late log of a day-1 timed pass (day 4 in real time)
+    expect(r.lastTimedCorrectAt).toBeNull();
+    r = nextState(r, timedAt(8), 7); // one post-failure timed pass
+    expect(r.state).toBe("correct");
+    expect(r.lastTimedCorrectAt).toBe(D(8).toISOString());
+  });
+
+  it("a timed pass dated at exactly the row's updatedAt counts as late and records no anchor", () => {
+    const r = row("attempted", { updatedAt: now.toISOString() });
+    const out = nextState(r, timedAt(0), 7);
+    expect(out.state).toBe("correct");
+    expect(out.lastTimedCorrectAt).toBeNull();
+  });
+
+  it("a late-logged timed pass cannot promote correct to retained", () => {
+    const r = row("correct", { lastTimedCorrectAt: daysAgo(30), updatedAt: daysAgo(1) });
+    expect(nextState(r, att({ conditions: "closed_timed", correct: true, at: new Date(now.getTime() - 2 * DAY) }), 7).state)
+      .toBe("correct");
   });
 });
 
