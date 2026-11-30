@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import type { MasteryState } from "../src/domain/mastery";
 import {
   CLUSTER_MIN_COUNT,
+  NEUTRAL_PROXIMITY,
   PROXIMITY_FLOOR,
   PROXIMITY_WEIGHT,
   STATE_WEIGHT,
   assessingPapers,
+  daysToExamFor,
   buildQueue,
   isStillAssessed,
   scoreStatement,
@@ -252,6 +254,29 @@ describe("unverified exam dates are never treated as fact", () => {
     expect(buildQueue([mk(true)], 120, now)).toHaveLength(1);
     expect(buildQueue([mk(false)], 120, now)).toHaveLength(0);
     expect(DEFAULT_DAYS_TO_EXAM).toBeGreaterThan(40);
+  });
+});
+
+describe("an unverified date that looks past drives nothing", () => {
+  const past = (): PaperDate[] => [{ paperNumber: 1, date: inDays(-5), verified: false }];
+
+  it("scores as neutral proximity, not zero", () => {
+    const withPast = scoreStatement(stmt({ papers: past() }), now);
+    const noPapers = scoreStatement(stmt({ papers: [] }), now);
+    expect(withPast).toBeCloseTo(STATE_WEIGHT.unseen + NEUTRAL_PROXIMITY * PROXIMITY_WEIGHT, 10);
+    expect(withPast).toBe(noPapers);
+  });
+
+  it("does not set the interval: a retained row 8 days old is not due", () => {
+    const row = stmt({ state: "retained", lastCorrectAt: daysAgo(8), lastTimedCorrectAt: daysAgo(8), papers: past() });
+    expect(buildQueue([row], 120, now)).toHaveLength(0); // default interval ~21d; a date-driven ~2d would make it due
+  });
+
+  it("daysToExamFor ignores unverified and past dates", () => {
+    expect(daysToExamFor(past(), now)).toBe(DEFAULT_DAYS_TO_EXAM);
+    expect(daysToExamFor([{ paperNumber: 1, date: inDays(10), verified: false }], now)).toBe(DEFAULT_DAYS_TO_EXAM);
+    expect(daysToExamFor([{ paperNumber: 1, date: inDays(-5), verified: true }], now)).toBe(DEFAULT_DAYS_TO_EXAM);
+    expect(daysToExamFor([P2, { paperNumber: 1, date: inDays(10), verified: true }], now)).toBeCloseTo(10, 6);
   });
 });
 

@@ -2,6 +2,11 @@
 // beyond the `now` passed in. Weighted scoring, NOT lexicographic: `unseen` is weighted
 // heavily but a badly decayed statement outranks it, and a revisit share of the day is
 // reserved so ~550 untouched statements cannot starve every revisit for months.
+//
+// ORDERING CONTRACT: this module consumes `state` as given. Run `applyDecay` first, with
+// `intervalDays(daysToExamFor(papers, now))`, so a row's decayed state and this module's
+// sense of due-ness derive the interval identically. The nightly decay job must use
+// `daysToExamFor`, not its own derivation.
 
 import { MS_PER_DAY, type MasteryState } from "./mastery";
 import { DEFAULT_DAYS_TO_EXAM, intervalDays } from "./spacing";
@@ -114,6 +119,18 @@ function paperProximity(p: PaperDate, now: Date): number {
   return p.verified ? raw : NEUTRAL_PROXIMITY + (raw - NEUTRAL_PROXIMITY) * UNVERIFIED_DATE_CONFIDENCE;
 }
 
+/**
+ * Days to the exam that sets a statement's spacing interval. Only a VERIFIED upcoming
+ * paper counts; an unverified date (or none, or only past-looking ones) falls back to
+ * DEFAULT_DAYS_TO_EXAM, so a wrong search-derived date cannot tighten her schedule.
+ */
+export function daysToExamFor(papers: PaperDate[], now: Date): number {
+  const verifiedAhead = papers.filter((p) => p.verified && p.date.getTime() > now.getTime());
+  return verifiedAhead.length > 0
+    ? Math.min(...verifiedAhead.map((p) => daysUntil(p.date, now)))
+    : DEFAULT_DAYS_TO_EXAM;
+}
+
 type Proximity = { value: number; unverifiedOnly: boolean; daysToExam: number };
 
 function proximity(s: ScoredInput, now: Date): Proximity {
@@ -121,15 +138,10 @@ function proximity(s: ScoredInput, now: Date): Proximity {
   if (ahead.length === 0) {
     // Nothing ahead. Either all verified-past (finished: see isStillAssessed) or only
     // unverified dates that look past: believe nothing, stay neutral.
-    return { value: NEUTRAL_PROXIMITY, unverifiedOnly: s.papers.length > 0, daysToExam: DEFAULT_DAYS_TO_EXAM };
+    return { value: NEUTRAL_PROXIMITY, unverifiedOnly: s.papers.length > 0, daysToExam: daysToExamFor(s.papers, now) };
   }
   const value = Math.max(PROXIMITY_FLOOR, ...ahead.map((p) => paperProximity(p, now)));
-  const verifiedAhead = ahead.filter((p) => p.verified);
-  const daysToExam =
-    verifiedAhead.length > 0
-      ? Math.min(...verifiedAhead.map((p) => daysUntil(p.date, now)))
-      : DEFAULT_DAYS_TO_EXAM; // an unverified date does not set her spacing interval
-  return { value, unverifiedOnly: verifiedAhead.length === 0, daysToExam };
+  return { value, unverifiedOnly: !ahead.some((p) => p.verified), daysToExam: daysToExamFor(s.papers, now) };
 }
 
 /** False once every paper assessing the statement has verifiably been sat. */
