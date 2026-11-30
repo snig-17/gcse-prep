@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { EXAM_PAPERS, SCIENCE_STATEMENTS, seedExamPapers, seedStatements } from "../seed/seed";
+import { EXAM_PAPERS, J277_STATEMENTS, SCIENCE_STATEMENTS, seedExamPapers, seedStatements } from "../seed/seed";
 
 describe("seedStatements", () => {
   it("writes every statement, is idempotent, and keeps counts per subject", async () => {
@@ -14,6 +14,19 @@ describe("seedStatements", () => {
       { subject: "4CH1", n: 182, p2: 52 },
       { subject: "4PH1", n: 195, p2: 48 },
     ]);
+  });
+});
+
+describe("seedStatements for J277", () => {
+  it("seeds J277 beside the sciences without code collisions, split by paper", async () => {
+    await seedStatements(env.DB, [...SCIENCE_STATEMENTS, ...J277_STATEMENTS]);
+    await seedStatements(env.DB, J277_STATEMENTS);
+    const row = await env.DB.prepare(
+      "SELECT COUNT(*) n, SUM(assessed_on_paper_1) p1 FROM spec_statement WHERE subject = 'J277'"
+    ).first<{ n: number; p1: number }>();
+    expect(row).toEqual({ n: 89, p1: 53 });
+    const total = await env.DB.prepare("SELECT COUNT(*) n FROM spec_statement").first<{ n: number }>();
+    expect(total!.n).toBe(553 + 89);
   });
 });
 

@@ -2,9 +2,11 @@
 import bio from "./data/4BI1.json";
 import chem from "./data/4CH1.json";
 import phys from "./data/4PH1.json";
+import j277 from "./data/J277.json";
 import type { SpecStatement } from "./extract-sciences";
 
 export const SCIENCE_STATEMENTS: SpecStatement[] = [...bio, ...chem, ...phys];
+export const J277_STATEMENTS: SpecStatement[] = j277;
 
 /** Insert-or-update statements by (subject, code). Returns the number of statements written. */
 export async function seedStatements(db: D1Database, statements: SpecStatement[]): Promise<number> {

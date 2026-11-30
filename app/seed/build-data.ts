@@ -2,6 +2,7 @@
 import { writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { extractJ277Statements } from "./extract-j277.ts";
 import { extractScienceStatements } from "./extract-sciences.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -17,3 +18,7 @@ for (const [subject, file] of SOURCES) {
   writeFileSync(resolve(here, "data", `${subject}.json`), JSON.stringify(rows, null, 2) + "\n");
   console.log(subject, rows.length);
 }
+
+const j277 = extractJ277Statements(resolve(specs, "ocr-gcse-computer-science-J277-spec.pdf"));
+writeFileSync(resolve(here, "data", "J277.json"), JSON.stringify(j277, null, 2) + "\n");
+console.log("J277", j277.length);
