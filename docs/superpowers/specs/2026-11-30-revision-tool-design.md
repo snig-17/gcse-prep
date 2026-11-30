@@ -328,13 +328,28 @@ across subjects.** Coverage is reported per subject, never pooled.
   it a different model). Entities are set texts, themes, memorised quotations
   and question types. Same error ledger and scheduler, different content
   shape.
-- **Maths** — spine once the board is known.
+- **Maths** — **Edexcel International GCSE 4MA1, Higher tier** (confirmed;
+  Foundation caps at grade 5, so tier was decision-critical). Spine is topic
+  and technique based rather than statement based. Note that the Ofqual
+  formulae-sheet extension covers *UK* GCSE Maths and 4MA1 is an
+  International GCSE outside Ofqual's remit — what Pearson actually supplies
+  with 4MA1 papers must be checked, not assumed.
+- **English Language** — **Edexcel International GCSE 4EA1**. Anthology texts
+  and open/closed-book status drive the quotation-memorisation entity.
+- **English Literature** — **Cambridge (CIE) IGCSE**, syllabus code to
+  confirm. A third awarding body, with its **own exam timetable** outside
+  JCQ/Pearson, and **set texts that rotate by series** — so the 2027 list must
+  be confirmed before any spine is built.
 
 ---
 
 ## 8. Open questions
 
-1. **Maths and English boards.** Data, not architecture.
+1. ~~Maths and English boards~~ — **resolved.** Maths: Edexcel
+   International GCSE **4MA1 Higher tier**. English Language: Edexcel
+   International GCSE **4EA1**. English Literature: **Cambridge IGCSE**
+   (code to confirm). Research in progress; Cambridge timetable clash with
+   the Pearson/OCR dates is an open risk.
 2. ~~History Paper 3~~ — **resolved: Option 31, Weimar and Nazi Germany
    1918–39.** Entry combination is therefore **11/2R/31**, whose June 2025
    boundaries out of 168 were 9 = 145, 8 = 133, 7 = 122 (8→9 = 12 marks).

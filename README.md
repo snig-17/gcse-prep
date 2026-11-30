@@ -20,8 +20,16 @@ Working repository for exam preparation, planning and tracking.
 | Physics | Pearson Edexcel **International** GCSE (9–1) | 4PH1 | ✅ |
 | Computer Science | OCR GCSE (9–1) | J277 | ✅ |
 | History | Pearson Edexcel GCSE (9–1) | 1HI0 | to add |
-| Mathematics | TBC — confirm with school | — | to add |
-| English Language & Literature | TBC — confirm with school | — | to add |
+| Mathematics | Pearson Edexcel **International** GCSE (9–1) | 4MA1 — **Higher tier** | to add |
+| English Language | Pearson Edexcel **International** GCSE (9–1) | 4EA1 | to add |
+| English Literature | **Cambridge (CIE)** IGCSE | code to confirm (0475 / 0992) | to add |
+
+Three awarding bodies: **Pearson Edexcel** (5 subjects), **OCR** (Computer
+Science), **Cambridge** (English Literature). Cambridge runs its own exam
+timetable separate from JCQ/Pearson — check for clashes.
+
+> ⚠️ **Maths is tiered.** Foundation caps at grade 5; only Higher can award 9.
+> She is entered for **Higher** — confirmed.
 
 ### History options taken
 
