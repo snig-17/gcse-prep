@@ -115,9 +115,10 @@ Three, differing in **how evidence gets into the system**.
 logs losses against them by hand. Simplest, most reliable, no path for bad data.
 Trades off friction — and friction is what kills adoption.
 
-**B. Spec-spine with AI-assisted capture.** She photographs the marked script;
-a vision model drafts log entries she confirms. Much lower friction. Risks bad
-data, and bad data is worse than none here.
+**B. Spec-spine with AI-assisted capture and marking.** She exports the marked
+script from GoodNotes; Claude drafts log entries and diagnoses the working.
+Much lower friction, and it addresses self-marking accuracy directly rather
+than hoping for rigour. Risks bad data — contained by the hard rule in §7.1.
 
 **C. Spec-spine with a pre-mapped question bank.** Additionally map real
 past-paper questions to spec statements so she taps hit/miss per question. Best
@@ -142,10 +143,66 @@ highest-value subject only.
 
 **The model never commits. It drafts; the student confirms.**
 
-Every AI-extracted entry lands in a pending state and appears in a confirmation
+Every AI-produced entry lands in a pending state and appears in a confirmation
 queue. Nothing affects coverage, mastery or scheduling until she accepts it.
-Low-confidence extractions are visually flagged. If extraction fails she falls
-back to manual entry. There is no setting that turns this off.
+Low-confidence output is visually flagged. If it fails she falls back to manual
+entry. There is no setting that turns this off.
+
+### 7.1a Marking — the weakest link, and how it is handled
+
+Everything downstream is computed from the marking. If the marking is
+generous, the tool confidently points her at the wrong work. There is **no
+published evidence** on whether students self-mark accurately, and a Royal
+Society of Chemistry warning that they mostly transcribe mark schemes rather
+than judge against them. So marking is not left to discipline. Three layers:
+
+1. **She never enters a score.** Where the mark scheme gives 4 marks for 4
+   points, she ticks which points she actually wrote; the score is computed.
+   "Would I give myself 3?" is fudgeable at 10pm. "Did I write that the rate
+   increases because collisions are more frequent — yes or no" is not.
+2. **Claude diagnoses the working.** For calculation and written-method
+   questions it identifies *where* the error is and what it costs — including
+   **error-carried-forward**, which students systematically under-credit
+   themselves on. Examiner reports confirm ECF is routinely applied. A correct
+   "you earned 3 of 4 here" is more honest than her own marking in both
+   directions.
+3. **Bias is measured, not assumed.** Periodically a paper is marked twice —
+   by her and by Claude or her teacher — and the gap is recorded. A standing
+   8% generosity becomes a number on screen.
+
+**Stratify by question type.** Short factual questions self-mark reliably —
+she either wrote "mitochondria" or she didn't. Self-marking collapses on
+**levels-marked extended responses** (History 16-markers, science 6-markers,
+the J277 8-marker), which is exactly where the 8→9 marks live. There, Claude
+gives an independent read presented as a **disagreement flag**, never a
+verdict: *"You gave yourself 12; this read suggests 8–9, because no judgement
+criteria were stated."* LLM marking against levels descriptors is not reliable
+enough to be authoritative, and must not be built as though it is.
+
+**Teacher escalation.** The tool flags the two or three answers each fortnight
+where the stakes are highest and the self-mark least trustworthy, and tells her
+to take those to her teacher. Teacher attention is her scarcest resource;
+this spends it where it is worth most. *(Pending confirmation that this is
+realistic for her school.)*
+
+### 7.1b Capture — GoodNotes on iPad
+
+She writes on past papers in **GoodNotes** on iPad with Apple Pencil. This is
+better input than photographing paper: no shadows, no skew, high contrast,
+and GoodNotes has its own handwriting text export, which is more dependable
+than any recognition we would build.
+
+**Capture the marking, not the answers, wherever possible.** The tool does not
+need her essay on Elizabethan Catholicism; it needs which marks went and why.
+"Q4c — 2/4" is a small structured recognition problem. A page of handwritten
+prose is a hard one we mostly do not need to solve. Claude reads the full
+working only for the questions where diagnosis is wanted.
+
+**Paper for timed papers.** Her real exams are handwritten on paper, some of
+them 1h50. Handwriting stamina and speed are real factors. There is no
+evidence either way on how screen practice transfers, so the asymmetry
+governs: **full timed papers on paper, everything else on iPad.** Paper
+scripts are photographed; the iPad path is used for day-to-day work.
 
 ### 7.2 Data model (D1)
 
@@ -233,13 +290,63 @@ state. The number that matters is `unseen`, and it should visibly fall.
 | UI | Cloudflare Pages | Static, mobile-first, trivial deploys |
 | API | Workers | Natural fit; no server to run |
 | Data | D1 | Relational, a few thousand rows, free tier is ample |
-| Photos | R2 | Needed by approach B; no egress cost |
-| Extraction | Workers AI (vision) | Drafts only, per the hard rule |
+| Scripts | R2 | GoodNotes exports; no egress cost |
+| Marking & diagnosis | **Claude API** (`claude-opus-5-5`) | The student has credits. Far stronger than a small model at locating an error inside written working. |
 | Auth | Cloudflare Access | One user. No password handling, no account system. |
 
+**Claude API specifics** (via `@anthropic-ai/sdk` in the Worker, key held as a
+Worker secret):
+
+- **Model `claude-opus-5-5`** — $4/MTok in, $20/MTok out, **cache reads
+  $0.20/MTok**.
+- **Prompt caching is the cost lever.** The stable prefix per paper — mark
+  scheme, relevant spec statements, error taxonomy, her error history — is
+  cached; only the image of her working and the question vary. Cache
+  `tools → system → messages` in that order, volatile content last. Verify
+  with `usage.cache_read_input_tokens`; if it is zero across repeat calls,
+  something is silently invalidating the prefix.
+- **Adaptive thinking** (`thinking: {type: "adaptive"}`) with
+  `output_config: {effort: "high"}` — Opus 5.5 defaults to `medium`, which is
+  too shallow for locating an error inside a multi-step calculation.
+- **Structured outputs** (`output_config.format`) so a diagnosis returns typed
+  JSON mapped to `error_category`, not prose to parse.
+- **Server-side refusal fallback** (`fallbacks: "default"` with beta
+  `server-side-fallback-2026-07-01`) so a classifier false-positive doesn't
+  surface to the student as a broken screen.
+- **Cost estimate, to be replaced by measurement:** order of a few pence per
+  diagnosed question, ~20–30p per paper, perhaps £15–25 across the whole
+  runway. Thinking tokens bill as output, so measure on the first ten real
+  papers before trusting this.
+- **Privacy note:** images of her handwritten work are sent to the Anthropic
+  API. Acceptable for personal use, but a decision to take knowingly.
+
+**Why Claude API over Workers AI.** Not a capability dismissal — Workers AI
+hosts serious multimodal models (Inkling 2 Small: 594B MoE, 18B active, 1M
+context, vision, reasoning on by default; Qwen 3.8 27B vision) at $0.011 per
+1,000 neurons with 10,000 neurons/day free. The reasons are:
+
+1. **Prompt caching fits the workload structurally.** Every marking call
+   resends the same mark scheme, spec statements, taxonomy and history. Cache
+   reads at $0.20/MTok make that nearly free; this is the biggest cost lever
+   in the design.
+2. **The credits already exist**, so "cheaper" is not a real argument for the
+   alternative.
+3. **This is the accuracy-critical path.** A wrong diagnosis actively misleads
+   her. Where one option is probably more accurate and both are effectively
+   free, take the accurate one.
+
+**Workers AI stays as a documented fallback.** If credits run out before June,
+swapping the diagnosis call to Inkling 2 Small must be a config change, not a
+rewrite. Keep the model call behind one interface.
+
+**Unbenchmarked — resolve with data, not judgement.** Neither model has been
+tested on this student's actual handwriting. Run the first ten real papers
+through both and compare against her teacher's marks before committing.
+
 **Deliberately unused:** KV (D1 covers it), Durable Objects (no coordination
-problem exists for a single user), Queues (extraction is fast enough inline;
-revisit if not). Fewer products used well beats more used for their own sake.
+problem exists for a single user), Queues (revisit if diagnosis latency becomes
+annoying — an external call plus thinking is likely 10–30s, which may warrant
+async handling).
 
 ---
 
