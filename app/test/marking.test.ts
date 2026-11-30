@@ -16,7 +16,7 @@ const STATEMENTS: SpecStatement[] = [
 const aPaper = (o: Partial<PaperDiagnosisInput> = {}): PaperDiagnosisInput => ({
   subject: "J277",
   paperRef: "J277/01 2024-06",
-  scriptImages: ["/9j/AAAA", "iVBORw0KGgo"],
+  script: { kind: "images", images: ["/9j/AAAA", "iVBORw0KGgo"] },
   markSchemeText: "MS-SECRET-Q1 award 1 mark for 'cache'",
   statements: STATEMENTS,
   ...o,
@@ -36,7 +36,7 @@ function validResponse(usage: Record<string, number> = {}, questions: Q[] = [q({
 const responseWithStatementCode = (code: string, where: "codes" | "loss" = "codes") =>
   validResponse({}, [where === "codes"
     ? { number: "Q1", statementCodes: [code] }
-    : { number: "Q1", marksAwarded: 1, statementCodes: ["1.1.1"], losses: [{ statementCode: code, errorCategory: "spag", explanation: "x" }] }]);
+    : { number: "Q1", marksAwarded: 1, statementCodes: ["1.1.1"], losses: [{ statementCode: code, errorCategory: "spag", }] }]);
 const responseWithNoStatementsFor = (n: string) => validResponse({}, [{ number: "Q1" }, { number: n, marksAwarded: 0, statementCodes: [], losses: [] }]);
 
 let lastBody: any;
@@ -155,7 +155,7 @@ describe("request shape", () => {
   it("renders a byte-identical prefix for different scripts and any statement order", async () => {
     const a = await captureRequestBody(() => diagnosePaper(env, aPaper()));
     const b = await captureRequestBody(() =>
-      diagnosePaper(env, aPaper({ scriptImages: ["/9j/ZZZZ"], paperRef: "other", statements: [...STATEMENTS].reverse() })),
+      diagnosePaper(env, aPaper({ script: { kind: "images", images: ["/9j/ZZZZ"] }, paperRef: "other", statements: [...STATEMENTS].reverse() })),
     );
     expect(JSON.stringify(b.system)).toBe(JSON.stringify(a.system));
   });
@@ -237,7 +237,7 @@ describe("validation against the spine", () => {
   });
 
   it("accepts every valid code and keeps losses", async () => {
-    mockFetch(validResponse({}, [{ number: "Q1", marksAwarded: 0, statementCodes: ["1.1.1", "2.1.1"], losses: [{ statementCode: "2.1.1", errorCategory: "algorithm_not_specified", explanation: "off by one" }] }]));
+    mockFetch(validResponse({}, [{ number: "Q1", marksAwarded: 0, statementCodes: ["1.1.1", "2.1.1"], losses: [{ statementCode: "2.1.1", errorCategory: "algorithm_not_specified" }] }]));
     const r = await diagnosePaper(env, aPaper());
     expect(r.questions[0].statementCodes).toEqual(["1.1.1", "2.1.1"]);
     expect(r.questions[0].losses[0].errorCategory).toBe("algorithm_not_specified");
@@ -245,7 +245,7 @@ describe("validation against the spine", () => {
   });
 
   it("rejects an unknown error category", async () => {
-    mockFetch(validResponse({}, [{ number: "Q1", marksAwarded: 1, losses: [{ statementCode: "1.1.1", errorCategory: "knowledge_gap", explanation: "x" }] }]));
+    mockFetch(validResponse({}, [{ number: "Q1", marksAwarded: 1, losses: [{ statementCode: "1.1.1", errorCategory: "knowledge_gap", }] }]));
     await expect(diagnosePaper(env, aPaper())).rejects.toThrow(/error category/i);
   });
 });
@@ -318,9 +318,32 @@ describe("failure handling and the no-persistence rule", () => {
     expect(JSON.stringify(await diagnosePaper(env, aPaper()))).not.toContain("MS-SECRET");
   });
 
+  it("sends a PDF as a document block before the text block, and keeps PDF bytes out of system", async () => {
+    const body = await captureRequestBody(() => diagnosePaper(env, aPaper({ script: { kind: "pdf", base64: "JVBERi0xLjc-PDFDATA" } })));
+    const c = body.messages[0].content;
+    expect(c[0]).toEqual({ type: "document", source: { type: "base64", media_type: "application/pdf", data: "JVBERi0xLjc-PDFDATA" } });
+    expect(c[c.length - 1].type).toBe("text");
+    expect(c.findIndex((b: any) => b.type === "document")).toBeLessThan(c.findIndex((b: any) => b.type === "text"));
+    expect(JSON.stringify(body.system)).not.toContain("PDFDATA");
+  });
+
+  it("asks for no explanation text: not in the schema, not in the prompt", async () => {
+    const body = await captureRequestBody(() => diagnosePaper(env, aPaper()));
+    const lossProps = body.output_config.format.schema.properties.questions.items.properties.losses.items;
+    expect(lossProps.properties.explanation).toBeUndefined();
+    expect(lossProps.required).not.toContain("explanation");
+    expect(JSON.stringify(body.system)).not.toMatch(/explanation/i);
+  });
+
+  it("refuses to call the API with an empty PDF", async () => {
+    const f = mockFetch(validResponse());
+    await expect(diagnosePaper(env, aPaper({ script: { kind: "pdf", base64: "" } }))).rejects.toThrow();
+    expect(f).not.toHaveBeenCalled();
+  });
+
   it("refuses to call the API with no script images", async () => {
     const f = mockFetch(validResponse());
-    await expect(diagnosePaper(env, aPaper({ scriptImages: [] }))).rejects.toThrow();
+    await expect(diagnosePaper(env, aPaper({ script: { kind: "images", images: [] } }))).rejects.toThrow();
     expect(f).not.toHaveBeenCalled();
   });
 });

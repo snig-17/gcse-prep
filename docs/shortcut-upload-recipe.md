@@ -15,6 +15,9 @@ behaviour are unobserved. Record what actually happens in design doc 7.6.1.
    Body JSON, field `subject` = chosen subject, header `Authorization: Bearer <UPLOAD_TOKEN>`
    (plus Access headers, see below).
 6. "Get Dictionary Value" for `url` (and `key`).
+6a. PDF only, max 22MB. Diagnosis sends the PDF to the model as one request (base64 adds a third,
+   API limit 32MB), so larger files are refused at upload with 413. Photographed paper: add a
+   "Make PDF" action on the iPad so N photos become ONE PDF capture; the server accepts no raw images.
 7. "Get Contents of URL": the `url` value, Method PUT, Request Body = File,
    File = Shortcut Input (plus Access headers if the route is behind Access).
    A second PUT to the same URL is refused with 412 by design.

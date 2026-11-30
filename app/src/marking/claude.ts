@@ -26,7 +26,7 @@ const MODEL = "claude-opus-5-5"; // never a date-suffixed variant
  * Question/mark-scheme text lives only in this request body; nothing here persists it.
  */
 export async function diagnosePaper(env: MarkingEnv, input: PaperDiagnosisInput): Promise<DiagnosisResult> {
-  if (input.scriptImages.length === 0) throw new DiagnosisError("no script images");
+  if (input.script.kind === "pdf" ? input.script.base64.length === 0 : input.script.images.length === 0) throw new DiagnosisError("no script");
   if (input.statements.length === 0) throw new DiagnosisError("empty statement list");
 
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });

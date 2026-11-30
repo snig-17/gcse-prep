@@ -18,7 +18,10 @@ export type UploadEnv = {
 
 const TTL_SECONDS = 600;
 const SUBJECT_RE = /^[a-z0-9_-]{1,32}$/;
-const MAX_BYTES = 50 * 1024 * 1024;
+// The diagnosis request carries the PDF base64-encoded (+33%) under the API's 32MB request limit,
+// so anything larger than ~23MB could never be diagnosed. Refuse at the door, not after the upload.
+export const MAX_PDF_BYTES = 22 * 1024 * 1024;
+const MAX_BYTES = MAX_PDF_BYTES;
 
 const enc = new TextEncoder();
 
@@ -77,7 +80,7 @@ upload.put("/api/upload", async (c) => {
   if (!Number.isFinite(exp) || exp < Date.now() / 1000) return c.json({ error: "expired" }, 403);
   if (!(await verify(c.env.UPLOAD_SIGNING_KEY, `${key}\n${exp}`, sig))) return c.json({ error: "bad signature" }, 403);
   const len = Number(c.req.header("Content-Length") ?? "0");
-  if (!len || len > MAX_BYTES) return c.json({ error: "Content-Length required, max 50MB" }, 413);
+  if (!len || len > MAX_BYTES) return c.json({ error: "Content-Length required, max 22MB" }, 413);
   const subject = key.split("/")[0];
   // Create-only: a replayed URL must not overwrite an object already consumed.
   const stored = await c.env.SCRIPTS.put(key, c.req.raw.body, {

@@ -37,6 +37,8 @@ export type AttemptInput = {
   questionType: QuestionType;
   /** Never `ai_confirmed`: only confirmAttempt can produce that. */
   origin: RecordableOrigin;
+  /** The capture this draft came from, if any. */
+  captureId?: number;
   /** Statements the attempt bears on. Any statement also named in `losses` is forced to incorrect. */
   statements?: StatementResult[];
   /** One entry per lost mark (a 4-marker scoring 1 has up to 3). `errorCategory` is error_category.key. */
@@ -93,6 +95,7 @@ function validate(input: AttemptInput): AttemptInput {
   if (!CONDITIONS.includes(input.conditions)) bad("invalid conditions");
   if (!QUESTION_TYPES.includes(input.questionType)) bad("invalid questionType");
   if (input.origin !== "manual" && input.origin !== "ai_pending") bad("origin must be manual or ai_pending");
+  if (input.captureId !== undefined && !Number.isInteger(input.captureId)) bad("captureId must be an integer");
   const { marksAvailable: a, marksAwarded: w } = input;
   if (!Number.isInteger(a) || !Number.isInteger(w) || a < 0 || w < 0 || w > a) bad("marks out of range");
   const losses = input.losses ?? [];
@@ -178,10 +181,10 @@ export async function recordAttempt(db: D1Database, raw: AttemptInput): Promise<
   // Resolve everything fallible BEFORE the parent insert so a bad category leaves nothing behind.
   const ins = await db
     .prepare(
-      `INSERT INTO question_attempt (question_id, date, conditions, marks_available, marks_awarded, question_type, origin)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO question_attempt (question_id, date, conditions, marks_available, marks_awarded, question_type, origin, capture_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     )
-    .bind(questionId, input.at, input.conditions, input.marksAvailable, input.marksAwarded, input.questionType, input.origin)
+    .bind(questionId, input.at, input.conditions, input.marksAvailable, input.marksAwarded, input.questionType, input.origin, input.captureId ?? null)
     .run();
   const id = ins.meta.last_row_id;
   try {

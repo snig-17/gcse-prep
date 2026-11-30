@@ -19,8 +19,8 @@ export function taxonomyBlock(): string {
     "- Statement breadth varies enormously: a bullet may be a single word (e.g. 'Cache') or cover eight sub-items. Map to the statement the lost mark actually belongs to, not merely the nearest topic.",
     "- Each sub-topic carries scope guidance with 'Required' and 'Not required' text. Never map a question to a statement if that aspect is listed under 'Not required': the exam board has said it will not be examined, so do not send the student to revise it. If nothing fits, return an empty statementCodes list for that question.",
     "- Cover every question on the paper, including full-mark ones (statementCodes only, no losses).",
-    "- Each loss needs one error category from the taxonomy and a short explanation locating the error in the student's working.",
-    "- Do not reproduce the question text or mark scheme in your explanations.",
+    "- Each loss needs one error category from the taxonomy.",
+    "- Return no prose beyond the structured fields. Never reproduce the question text or mark scheme.",
     "",
     "Error taxonomy (use the key exactly):",
     cats,
@@ -68,12 +68,17 @@ function imageBlock(img: string) {
   return { type: "image" as const, source: { type: "base64" as const, media_type: media_type as "image/png", data: img } };
 }
 
-export function buildMessages(input: Pick<PaperDiagnosisInput, "paperRef" | "scriptImages">) {
+export function buildMessages(input: Pick<PaperDiagnosisInput, "paperRef" | "script">) {
+  // The script rides in messages, never system, so the cached prefix is untouched. It precedes the text.
+  const script =
+    input.script.kind === "pdf"
+      ? [{ type: "document" as const, source: { type: "base64" as const, media_type: "application/pdf" as const, data: input.script.base64 } }]
+      : input.script.images.map(imageBlock);
   return [
     {
       role: "user" as const,
       content: [
-        ...input.scriptImages.map(imageBlock),
+        ...script,
         { type: "text" as const, text: `Marked script for paper ${input.paperRef}. Diagnose every question on the paper.` },
       ],
     },

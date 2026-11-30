@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { listPending } from "../src/db/attempts";
 import { getMastery, listMastery } from "../src/db/mastery";
 import { processCapture, type CaptureDeps, type CaptureRequest } from "../src/routes/capture";
-import { seedExamPapers, seedStatements } from "../seed/seed";
+import { seedErrorCategories, seedExamPapers, seedStatements } from "../seed/seed";
 
 const db = workerEnv.DB;
 const env = { DB: db, SCRIPTS: workerEnv.SCRIPTS, ANTHROPIC_API_KEY: "test-key" };
@@ -15,7 +15,7 @@ const EXPLANATION_SENTINEL = "EXPL-SENTINEL-55de the student wrote nothing about
 const J277_01 = "J277/01"; // seeded exam_paper, max_marks 80
 const request = (o: Partial<CaptureRequest> = {}): CaptureRequest => ({ paperCode: J277_01, series: "2024-06", markSchemeText: MARK_SCHEME_SENTINEL, ...o });
 const NOW = new Date("2027-01-15T10:20:30.000Z");
-const deps = (o: Partial<CaptureDeps> = {}): CaptureDeps => ({ renderPages: async () => ["/9j/AAAA"], now: () => NOW, ...o });
+const deps = (o: Partial<CaptureDeps> = {}): CaptureDeps => ({ now: () => NOW, ...o });
 
 // --- Claude transport mock (same SSE shape the SDK streams) -------------------------------------
 let lastBody: any;
@@ -168,9 +168,22 @@ describe("failure", () => {
     expect(await count("question_attempt")).toBe(0);
   });
 
-  it("also fails cleanly, keeping the upload, when the page renderer throws", async () => {
-    respond([q({ number: "1" })]);
-    await expect(processCapture(env, captureId, request(), deps({ renderPages: async () => { throw new Error("no renderer"); } }))).rejects.toThrow("no renderer");
+  it("fails, keeping the upload and spending no API call, when the bytes are not a PDF", async () => {
+    const f = respond([q({ number: "1" })]);
+    await workerEnv.SCRIPTS.put(key, new TextEncoder().encode("PK\u0003\u0004 not a pdf"));
+    await expect(processCapture(env, captureId, request(), deps())).rejects.toThrow(/not a PDF/);
+    expect(f).not.toHaveBeenCalled();
+    expect(await statusOf(captureId)).toBe("failed");
+    expect(await r2Has(key)).toBe(true);
+  });
+
+  it("fails with a clear error naming the real limit when the PDF is too big to send, without reading it or calling the API", async () => {
+    const f = respond([q({ number: "1" })]);
+    const big = new Uint8Array(23 * 1024 * 1024);
+    big.set(new TextEncoder().encode("%PDF-1.7"), 0);
+    await workerEnv.SCRIPTS.put(key, big);
+    await expect(processCapture(env, captureId, request(), deps())).rejects.toThrow(/at most 22MB/);
+    expect(f).not.toHaveBeenCalled();
     expect(await statusOf(captureId)).toBe("failed");
     expect(await r2Has(key)).toBe(true);
   });
@@ -242,7 +255,7 @@ describe("timestamps", () => {
 
   it("defaults to the real clock, still full ISO", async () => {
     goodPaper();
-    await processCapture(env, captureId, request(), { renderPages: async () => ["/9j/AAAA"] });
+    await processCapture(env, captureId, request());
     const d = (await db.prepare("SELECT date FROM question_attempt LIMIT 1").first<{ date: string }>())!.date;
     expect(d).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
   });
@@ -280,5 +293,157 @@ describe("attribution", () => {
     goodPaper();
     await processCapture(env, ins.meta.last_row_id, request(), deps());
     expect(await count("paper")).toBe(1);
+  });
+});
+
+describe("the PDF goes to the model as a native document block", () => {
+  it("sends the exact bytes, base64, as a document block before the text block, with no PDF data in system", async () => {
+    const f = goodPaper();
+    await processCapture(env, captureId, request(), deps());
+    expect(f).toHaveBeenCalledTimes(1);
+    const c = lastBody.messages[0].content;
+    const docAt = c.findIndex((b: any) => b.type === "document");
+    const textAt = c.findIndex((b: any) => b.type === "text");
+    expect(docAt).toBe(0);
+    expect(docAt).toBeLessThan(textAt);
+    expect(c[docAt].source.media_type).toBe("application/pdf");
+    expect(atob(c[docAt].source.data)).toBe("%PDF-1.7 fake");
+    expect(JSON.stringify(lastBody.system)).not.toContain(c[docAt].source.data);
+    expect(c.some((b: any) => b.type === "image")).toBe(false);
+  });
+
+  it("encodes a multi-megabyte PDF without blowing the stack, and round-trips it", async () => {
+    goodPaper();
+    const bytes = new Uint8Array(6 * 1024 * 1024).map((_, i) => (i * 7 + 3) & 255);
+    bytes.set(new TextEncoder().encode("%PDF-1.7"), 0);
+    await workerEnv.SCRIPTS.put(key, bytes);
+    await processCapture(env, captureId, request(), deps());
+    const data: string = lastBody.messages[0].content[0].source.data;
+    expect(data.length).toBe(Math.ceil(bytes.length / 3) * 4);
+    const back = Uint8Array.from(atob(data), (ch) => ch.charCodeAt(0));
+    expect(back.length).toBe(bytes.length);
+    expect(back[1_000_003]).toBe(bytes[1_000_003]);
+  });
+
+  it("upload refuses anything the diagnosis could never accept (22MB cap)", async () => {
+    const { MAX_PDF_BYTES } = await import("../src/routes/upload");
+    expect(MAX_PDF_BYTES).toBe(22 * 1024 * 1024);
+    expect(Math.ceil((MAX_PDF_BYTES * 4) / 3)).toBeLessThan(32 * 1024 * 1024);
+  });
+});
+
+describe("a run killed mid-flight", () => {
+  const strand = async (startedAt: string | null, withDraft = true) => {
+    await db.prepare("UPDATE capture SET status = 'processing', processing_started_at = ? WHERE id = ?").bind(startedAt, captureId).run();
+    if (withDraft) {
+      const paper = await db.prepare("INSERT INTO paper (subject, series, paper_code) VALUES ('J277','2024-06','J277/01')").run();
+      const qu = await db.prepare("INSERT INTO question (paper_id, number, max_marks) VALUES (?, 'zz', 2)").bind(paper.meta.last_row_id).run();
+      await db.prepare("INSERT INTO question_attempt (question_id, date, conditions, marks_available, marks_awarded, question_type, origin, capture_id) VALUES (?, '2027-01-15T10:00:00.000Z', 'closed_untimed', 2, 1, 'short', 'ai_pending', ?)").bind(qu.meta.last_row_id, captureId).run();
+    }
+  };
+
+  it("is reclaimed after the TTL and its stranded drafts are removed first, so nothing duplicates", async () => {
+    await strand("2027-01-15T09:00:00.000Z"); // 80 minutes before NOW
+    goodPaper();
+    const { pendingIds } = await processCapture(env, captureId, request(), deps());
+    expect(pendingIds).toHaveLength(3);
+    expect(await count("question_attempt")).toBe(3);
+    expect(await statusOf(captureId)).toBe("drafted");
+  });
+
+  it("reclaim never deletes an attempt the student has already confirmed, nor its evidence rows", async () => {
+    await strand("2027-01-15T09:00:00.000Z");
+    const qa = (await db.prepare("SELECT id FROM question_attempt").first<{ id: number }>())!.id;
+    await db.prepare("UPDATE question_attempt SET origin = 'ai_confirmed' WHERE id = ?").bind(qa).run();
+    const st = (await db.prepare("SELECT id FROM spec_statement LIMIT 1").first<{ id: number }>())!.id;
+    await seedErrorCategories(db);
+    const ec = (await db.prepare("SELECT id FROM error_category LIMIT 1").first<{ id: number }>())!.id;
+    await db.prepare("INSERT INTO attempt_statement (question_attempt_id, statement_id, correct, applied) VALUES (?, ?, 0, 1)").bind(qa, st).run();
+    await db.prepare("INSERT INTO mark_loss (question_attempt_id, statement_id, error_category_id) VALUES (?, ?, ?)").bind(qa, st, ec).run();
+    goodPaper();
+    await processCapture(env, captureId, request(), deps());
+    expect(await originOf(qa)).toBe("ai_confirmed");
+    expect(await count("attempt_statement WHERE question_attempt_id = " + qa)).toBe(1);
+    expect(await count("mark_loss WHERE question_attempt_id = " + qa)).toBe(1);
+  });
+
+  it("is reclaimable when the start time was never recorded", async () => {
+    await strand(null, false);
+    goodPaper();
+    await processCapture(env, captureId, request(), deps());
+    expect(await statusOf(captureId)).toBe("drafted");
+  });
+
+  it("is NOT reclaimed while the TTL has not passed", async () => {
+    await strand("2027-01-15T10:15:00.000Z", false); // 5 minutes before NOW
+    const f = goodPaper();
+    await expect(processCapture(env, captureId, request(), deps())).rejects.toThrow(/already/);
+    expect(f).not.toHaveBeenCalled();
+    expect(await statusOf(captureId)).toBe("processing");
+  });
+});
+
+describe("drafts are linked to their capture", () => {
+  it("stamps capture_id on every draft", async () => {
+    goodPaper();
+    const { pendingIds } = await processCapture(env, captureId, request(), deps());
+    const rows = (await db.prepare("SELECT id, capture_id FROM question_attempt").all<{ id: number; capture_id: number }>()).results;
+    expect(rows.map((r) => r.id).sort()).toEqual([...pendingIds].sort());
+    expect(rows.every((r) => r.capture_id === captureId)).toBe(true);
+  });
+
+  it("cleanup removes only this capture's pending drafts, never a confirmed attempt or another capture's", async () => {
+    goodPaper();
+    await processCapture(env, captureId, request(), deps()); // drafted, capture_id = captureId
+    await db.prepare("UPDATE question_attempt SET origin = 'ai_confirmed' WHERE id = (SELECT MIN(id) FROM question_attempt)").run();
+    await workerEnv.SCRIPTS.put(key + "b", new TextEncoder().encode("%PDF-1.7 b"));
+    const other = (await db.prepare("INSERT INTO capture (r2_key, subject, uploaded_at, status) VALUES (?, 'cs', 'x', 'pending')").bind(key + "b").run()).meta.last_row_id;
+    respond([q({ number: "9" })]);
+    await db.prepare("CREATE TRIGGER boom BEFORE INSERT ON question_attempt WHEN NEW.capture_id = " + other + " BEGIN SELECT RAISE(ABORT, 'boom'); END").run();
+    try {
+      await expect(processCapture(env, other, request(), deps())).rejects.toThrow();
+    } finally {
+      await db.prepare("DROP TRIGGER boom").run();
+    }
+    expect(await count("question_attempt WHERE capture_id = " + captureId)).toBe(3); // untouched
+    expect(await count("question_attempt WHERE origin = 'ai_confirmed'")).toBe(1);
+  });
+
+  it("does not swallow a failed cleanup: the caller sees both errors, and a retry still ends clean", async () => {
+    respond([q({ number: "1", statementCodes: [CODE_A] }), q({ number: "2", marksAvailable: 1, marksAwarded: 1 })]);
+    await db.prepare("CREATE TRIGGER boom BEFORE INSERT ON question_attempt WHEN NEW.marks_available = 1 BEGIN SELECT RAISE(ABORT, 'boom'); END").run();
+    await db.prepare("CREATE TRIGGER nodel BEFORE DELETE ON question_attempt BEGIN SELECT RAISE(ABORT, 'nodel'); END").run();
+    let err: any;
+    try {
+      err = await processCapture(env, captureId, request(), deps()).then(() => null, (e) => e);
+    } finally {
+      await db.prepare("DROP TRIGGER boom").run();
+      await db.prepare("DROP TRIGGER nodel").run();
+    }
+    expect(err).toBeInstanceOf(AggregateError);
+    expect(await statusOf(captureId)).toBe("failed");
+    expect(await count("question_attempt")).toBe(1); // the stranded draft really is still there
+    respond([q({ number: "1", statementCodes: [CODE_A] }), q({ number: "2", marksAvailable: 1, marksAwarded: 1 })]);
+    await processCapture(env, captureId, request(), deps());
+    expect(await count("question_attempt")).toBe(2); // claim-time discard removed the stranded one
+  });
+});
+
+describe("question numbers hold the real shape only", () => {
+  it.each(["1", "1a", "1(a)", "12 (b)(ii)", "4(c)(iv)"])("accepts %s", async (number) => {
+    respond([q({ number })]);
+    await processCapture(env, captureId, request(), deps());
+    expect(await count("question WHERE number = '" + number + "'")).toBe(1);
+  });
+  it.each(["Explain", "1abcd", "State two", "1(a)(i)(ii)(x)"])("refuses %s", async (number) => {
+    respond([q({ number })]);
+    await expect(processCapture(env, captureId, request(), deps())).rejects.toThrow(/question number/);
+  });
+});
+
+describe("paper rows", () => {
+  it("cannot be duplicated: unique on (subject, series, paper_code)", async () => {
+    await db.prepare("INSERT INTO paper (subject, series, paper_code) VALUES ('J277','2024-06','J277/01')").run();
+    await expect(db.prepare("INSERT INTO paper (subject, series, paper_code) VALUES ('J277','2024-06','J277/01')").run()).rejects.toThrow();
   });
 });

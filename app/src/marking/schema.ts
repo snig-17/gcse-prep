@@ -27,7 +27,8 @@ export const ERROR_CATEGORY_KEYS: readonly string[] = ERROR_CATEGORIES.map((c) =
 export const QUESTION_TYPES = ["short", "calculation", "extended_levels"] as const;
 export type QuestionType = (typeof QUESTION_TYPES)[number];
 
-export type Loss = { statementCode: string; errorCategory: string; explanation: string };
+// No free-text explanation: it would cost output tokens for text we never store, and it was a leak vector.
+export type Loss = { statementCode: string; errorCategory: string };
 
 export type QuestionDiagnosis = {
   number: string;
@@ -54,11 +55,18 @@ export type SpecStatement = {
   guidance?: string | null;
 };
 
+export type ScriptInput =
+  | { kind: "pdf"; /** Base64 of the PDF bytes, no data: prefix. */ base64: string }
+  | { kind: "images"; /** Base64 image data (or data: URLs), in page order. */ images: string[] };
+
 export type PaperDiagnosisInput = {
   subject: string;
   paperRef: string;
-  /** Base64 image data (or data: URLs) of the marked script pages, in page order. */
-  scriptImages: string[];
+  /**
+   * The marked script. PDF is the production path (the Shortcut makes one PDF per capture, and the
+   * API reads PDFs natively). Images stay supported for photographed paper.
+   */
+  script: ScriptInput;
   /** Exists only in the request body; never persisted. */
   markSchemeText: string;
   /** exam_paper.max_marks. When given, the returned marks are summed against it to detect an omitted question. */
@@ -90,11 +98,10 @@ export const DIAGNOSIS_SCHEMA = {
             items: {
               type: "object",
               additionalProperties: false,
-              required: ["statementCode", "errorCategory", "explanation"],
+              required: ["statementCode", "errorCategory"],
               properties: {
                 statementCode: { type: "string" },
                 errorCategory: { type: "string", enum: [...ERROR_CATEGORY_KEYS] },
-                explanation: { type: "string" },
               },
             },
           },
