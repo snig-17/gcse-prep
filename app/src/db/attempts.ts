@@ -16,6 +16,8 @@ import {
   type Conditions,
   type MasteryRow,
 } from "../domain/mastery";
+import { daysToExamFor } from "../domain/scheduler";
+import { intervalDays } from "../domain/spacing";
 import { MASTERY_COLUMNS, fromDb, getMastery, saveMasteryStatement } from "./mastery";
 
 export type QuestionType = "short" | "calculation" | "extended_levels";
@@ -115,12 +117,29 @@ async function resolveQuestion(db: D1Database, input: AttemptInput): Promise<num
   return ins.meta.last_row_id;
 }
 
-async function childStatements(db: D1Database, attemptId: number, input: AttemptInput): Promise<D1PreparedStatement[]> {
+const PENDING_GUARD = "EXISTS (SELECT 1 FROM question_attempt WHERE id = ?1 AND origin = 'ai_pending')";
+
+/**
+ * Child-row inserts. With `guardPending`, every insert is conditional on the attempt STILL
+ * being ai_pending at execution time, so a request that lost a race (or a double-click)
+ * writes nothing at all.
+ */
+async function childStatements(
+  db: D1Database,
+  attemptId: number,
+  input: AttemptInput,
+  guardPending = false,
+): Promise<D1PreparedStatement[]> {
   const out: D1PreparedStatement[] = [];
   for (const s of mergedStatements(input)) {
     out.push(
       db
-        .prepare("INSERT INTO attempt_statement (question_attempt_id, statement_id, correct, applied) VALUES (?, ?, ?, 0)")
+        .prepare(
+          guardPending
+            ? `INSERT INTO attempt_statement (question_attempt_id, statement_id, correct, applied)
+               SELECT ?1, ?2, ?3, 0 WHERE ${PENDING_GUARD}`
+            : "INSERT INTO attempt_statement (question_attempt_id, statement_id, correct, applied) VALUES (?1, ?2, ?3, 0)",
+        )
         .bind(attemptId, s.statementId, s.correct ? 1 : 0),
     );
   }
@@ -129,7 +148,12 @@ async function childStatements(db: D1Database, attemptId: number, input: Attempt
     if (!cat) throw new ValidationError(`unknown error category ${l.errorCategory}`);
     out.push(
       db
-        .prepare("INSERT INTO mark_loss (question_attempt_id, statement_id, error_category_id) VALUES (?, ?, ?)")
+        .prepare(
+          guardPending
+            ? `INSERT INTO mark_loss (question_attempt_id, statement_id, error_category_id)
+               SELECT ?1, ?2, ?3 WHERE ${PENDING_GUARD}`
+            : "INSERT INTO mark_loss (question_attempt_id, statement_id, error_category_id) VALUES (?1, ?2, ?3)",
+        )
         .bind(attemptId, l.statementId, cat.id),
     );
   }
@@ -227,26 +251,33 @@ export async function listPending(db: D1Database): Promise<PendingAttempt[]> {
 export async function confirmAttempt(db: D1Database, id: number, edits: Partial<AttemptInput> = {}): Promise<void> {
   if ("origin" in edits && edits.origin !== undefined) throw new ValidationError("origin cannot be edited");
   const cur = await loadAttempt(db, id);
-  if (!cur || cur.origin !== "ai_pending") throw new ValidationError(`attempt ${id} is not a pending draft`);
+  if (!cur || cur.origin !== "ai_pending") throw new ValidationError(`attempt ${id} is not a pending draft (already confirmed, manual, or unknown)`);
 
   const { id: _id, origin: _origin, ...base } = cur;
   const merged = validate({ ...base, ...edits, origin: "ai_pending" });
   const questionId = await resolveQuestion(db, merged);
-  const kids = await childStatements(db, id, merged);
+  const kids = await childStatements(db, id, merged, true);
 
-  const [, , , flip] = await db.batch([
-    db.prepare("DELETE FROM mark_loss WHERE question_attempt_id = ?").bind(id),
-    db.prepare("DELETE FROM attempt_statement WHERE question_attempt_id = ?").bind(id),
+  // One transaction. Every statement before the flip is conditional on the attempt STILL
+  // being ai_pending, and the flip is last, so a request that lost a race (double-click,
+  // client retry) rewrites nothing and is rejected below. Children are never touched on a
+  // rejected request.
+  const guard = "EXISTS (SELECT 1 FROM question_attempt WHERE id = ?1 AND origin = 'ai_pending')";
+  const results = await db.batch([
+    db.prepare(`DELETE FROM mark_loss WHERE question_attempt_id = ?1 AND ${guard}`).bind(id),
+    db.prepare(`DELETE FROM attempt_statement WHERE question_attempt_id = ?1 AND ${guard}`).bind(id),
     db
       .prepare(
-        `UPDATE question_attempt SET question_id = ?, date = ?, conditions = ?, marks_available = ?,
-                marks_awarded = ?, question_type = ? WHERE id = ? AND origin = 'ai_pending'`,
+        `UPDATE question_attempt SET question_id = ?2, date = ?3, conditions = ?4, marks_available = ?5,
+                marks_awarded = ?6, question_type = ?7 WHERE id = ?1 AND origin = 'ai_pending'`,
       )
-      .bind(questionId, merged.at, merged.conditions, merged.marksAvailable, merged.marksAwarded, merged.questionType, id),
-    db.prepare("UPDATE question_attempt SET origin = 'ai_confirmed' WHERE id = ? AND origin = 'ai_pending'").bind(id),
+      .bind(id, questionId, merged.at, merged.conditions, merged.marksAvailable, merged.marksAwarded, merged.questionType),
     ...kids,
+    db.prepare("UPDATE question_attempt SET origin = 'ai_confirmed' WHERE id = ? AND origin = 'ai_pending'").bind(id),
   ]);
-  if (flip.meta.changes !== 1) throw new ValidationError(`attempt ${id} is not a pending draft`);
+  if (results[results.length - 1].meta.changes !== 1) {
+    throw new ValidationError(`attempt ${id} was confirmed by a concurrent request; nothing was written`);
+  }
 
   await recomputeMastery(db, mergedStatements(merged).map((s) => s.statementId));
 }
@@ -258,7 +289,12 @@ export async function confirmAttempt(db: D1Database, id: number, edits: Partial<
  * happened between attempts and could certify `retained` where the live history had decayed.
  * Idempotent: applied evidence is marked and never folded twice.
  */
-export async function recomputeMastery(db: D1Database, statementIds: number[]): Promise<void> {
+export async function recomputeMastery(db: D1Database, statementIds: number[], intervalOverride?: number): Promise<void> {
+  // Same interval derivation as the nightly decay job (scheduler ORDERING CONTRACT).
+  const { results: examRows } = await db.prepare("SELECT date, verified FROM exam_paper").all<{ date: string; verified: number }>();
+  const papers = examRows.map((e) => ({ paperNumber: 1, date: new Date(e.date), verified: e.verified === 1 }));
+  const intervalAt = (at: Date): number =>
+    intervalOverride ?? intervalDays(daysToExamFor(papers, at));
   for (const statementId of new Set(statementIds)) {
     const { results } = await db
       .prepare(
@@ -273,7 +309,11 @@ export async function recomputeMastery(db: D1Database, statementIds: number[]): 
 
     let row = await getMastery(db, statementId);
     for (const r of results) {
-      row = nextState(row, { conditions: r.conditions, correct: r.correct === 1, at: new Date(r.date) }, DEFAULT_RETAIN_GAP_DAYS);
+      const at = new Date(r.date);
+      // Decay BETWEEN folds. Back-to-back folding would bridge a gap longer than the decay
+      // interval and let a stale timed anchor plus one new paper certify `retained`.
+      row = applyDecay(row, at, intervalAt(at));
+      row = nextState(row, { conditions: r.conditions, correct: r.correct === 1, at }, DEFAULT_RETAIN_GAP_DAYS);
     }
     await db.batch([
       saveMasteryStatement(db, row),

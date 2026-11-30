@@ -257,6 +257,107 @@ describe("mastery persistence mapping", () => {
   });
 });
 
+describe("fold safety (review round)", () => {
+  const MAY = (d: number) => `2027-05-${String(d).padStart(2, "0")}T09:30:00.000Z`;
+  const rawApplied = async () =>
+    (await db.prepare("SELECT question_attempt_id AS a, applied FROM attempt_statement ORDER BY question_attempt_id").all<{ a: number; applied: number }>()).results;
+
+  it("CRITICAL: unapplied stale evidence cannot be bridged across a decay gap into `retained` by one new paper", async () => {
+    await recordAttempt(db, manual({ statementId: 1, correct: true, at: D(1) })); // March, correct, anchor D(1)
+    // a failed/raced confirm leaves evidence applied = 0 although mastery already reflects it
+    await db.prepare("UPDATE attempt_statement SET applied = 0").run();
+    await persistDecay(db, new Date("2027-05-01T00:00:00.000Z"), 14); // overnight decay
+    expect(await masteryOf(1)).toBe("decayed");
+    await recordAttempt(db, manual({ statementId: 1, correct: true, at: MAY(2) })); // ONE new timed paper
+    const row = await getMastery(db, 1);
+    // fold is [stale March, new May]; without decay between folds this is `retained`.
+    expect(row.state).toBe("correct");
+    expect(row.lastTimedCorrectAt).toBe(MAY(2));
+  });
+
+  it("a confirm that lost a race rewrites nothing: guarded deletes/inserts, applied rows survive, distinct error", async () => {
+    const id = await recordAttempt(db, aiDraft({ statementId: 1, correct: true }));
+    // Both confirms pass the pending pre-check, then meet at the batch: the second must be a no-op.
+    let arrived = 0;
+    let release!: () => void;
+    const barrier = new Promise<void>((r) => (release = r));
+    const racy = {
+      prepare: (q: string) => db.prepare(q),
+      batch: async (s: D1PreparedStatement[]) => {
+        if (arrived++ < 2) {
+          if (arrived === 2) release();
+          await barrier;
+        }
+        return db.batch(s);
+      },
+    } as unknown as D1Database;
+    const [a, b] = await Promise.allSettled([
+      confirmAttempt(racy, id),
+      confirmAttempt(racy, id, { statements: [{ statementId: 1, correct: false }] }),
+    ]);
+    expect(a.status).toBe("fulfilled");
+    expect(b.status).toBe("rejected");
+    expect(String((b as PromiseRejectedResult).reason)).toMatch(/concurrent request; nothing was written/);
+    expect(await rawApplied()).toEqual([{ a: id, applied: 1 }]);
+    const st = await db.prepare("SELECT correct FROM attempt_statement WHERE question_attempt_id = ?").bind(id).all<{ correct: number }>();
+    expect(st.results).toEqual([{ correct: 1 }]); // loser's edit not written
+    expect(await masteryOf(1)).toBe("correct");
+    // the other failure mode has a different message
+    await expect(confirmAttempt(db, id)).rejects.toThrow(/not a pending draft/);
+  });
+
+  it("a confirm that lost a race leaves the winner's mark_loss rows intact", async () => {
+    const id = await recordAttempt(db, aiDraft({ marksAvailable: 2, marksAwarded: 1, losses: [{ statementId: 1, errorCategory: "sig_figs" }] }));
+    let arrived = 0;
+    let release!: () => void;
+    const barrier = new Promise<void>((r) => (release = r));
+    const racy = {
+      prepare: (q: string) => db.prepare(q),
+      batch: async (s: D1PreparedStatement[]) => {
+        if (arrived++ < 2) {
+          if (arrived === 2) release();
+          await barrier;
+        }
+        return db.batch(s);
+      },
+    } as unknown as D1Database;
+    const [a, b] = await Promise.allSettled([confirmAttempt(racy, id), confirmAttempt(racy, id)]);
+    expect([a.status, b.status]).toEqual(["fulfilled", "rejected"]);
+    expect(await countLosses(id)).toBe(1);
+  });
+
+  it("recomputeMastery is idempotent over applied evidence: it does not un-decay a decayed row", async () => {
+    await recordAttempt(db, manual({ statementId: 1, correct: true, at: D(1) }));
+    await persistDecay(db, new Date("2027-05-01T00:00:00.000Z"), 14);
+    expect(await masteryOf(1)).toBe("decayed");
+    await recomputeMastery(db, [1]); // nothing unapplied: must be a no-op
+    expect(await masteryOf(1)).toBe("decayed");
+  });
+
+  it("marking applied is scoped to the folded attempt: a pending draft on the same statement stays unapplied and applies on confirm", async () => {
+    const draft = await recordAttempt(db, aiDraft({ statementId: 1, correct: true, at: D(5) }));
+    await recordAttempt(db, manual({ statementId: 1, correct: true, at: D(1) }));
+    const flags = await rawApplied();
+    expect(flags.find((f) => f.a === draft)!.applied).toBe(0);
+    await confirmAttempt(db, draft);
+    expect((await getMastery(db, 1)).lastCorrectAt).toBe(D(5)); // silently applying nothing would leave D(1)
+  });
+
+  it("evidence folds in LOGGED order (id), not date order", async () => {
+    await recordAttempt(db, manual({ statementId: 1, correct: false, at: D(10) })); // logged first
+    await recordAttempt(db, manual({ statementId: 1, correct: true, at: D(3) })); // logged second, dated earlier
+    await db.prepare("UPDATE attempt_statement SET applied = 0").run();
+    await db.prepare("DELETE FROM mastery").run();
+    await recomputeMastery(db, [1]);
+    const row = await getMastery(db, 1);
+    // id order: fail D10 then a late, voided pass -> correct with no timed anchor.
+    // date order would end on the D10 failure: attempted.
+    expect(row.state).toBe("correct");
+    expect(row.lastFailureAt).toBe(D(10));
+    expect(row.lastTimedCorrectAt).toBeNull();
+  });
+});
+
 describe("routes", () => {
   const call = (path: string, init?: RequestInit) =>
     (exports as unknown as { default: { fetch(r: Request): Promise<Response> } }).default.fetch(new Request(`http://x${path}`, init));
