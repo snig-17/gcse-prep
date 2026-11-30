@@ -7,6 +7,7 @@ export type Bindings = {
   SCRIPTS: R2Bucket;
   UPLOAD_SIGNING_KEY: string;
   UPLOAD_TOKEN?: string;
+  ANTHROPIC_API_KEY: string;
 };
 
 const app = new Hono<{ Bindings: Bindings }>();

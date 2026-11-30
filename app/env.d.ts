@@ -7,6 +7,7 @@ declare global {
       SCRIPTS: R2Bucket;
       UPLOAD_SIGNING_KEY: string;
       UPLOAD_TOKEN?: string;
+      ANTHROPIC_API_KEY: string;
       TEST_MIGRATIONS: D1Migration[];
     }
   }

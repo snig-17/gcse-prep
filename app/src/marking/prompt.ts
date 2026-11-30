@@ -1,0 +1,79 @@
+import { ERROR_CATEGORIES, type PaperDiagnosisInput, type SpecStatement } from "./schema";
+
+// Order matters for caching: everything here is stable content, assembled
+// taxonomy -> statements -> mark scheme, with the breakpoint on the LAST stable block.
+// Nothing volatile (paper ref, images) may appear in system, or the prefix never hits.
+
+type SystemBlock = { type: "text"; text: string; cache_control?: { type: "ephemeral"; ttl: "1h" } };
+
+export function taxonomyBlock(): string {
+  const cats = ERROR_CATEGORIES.map((c) => `- ${c.key}: ${c.label}`).join("\n");
+  return [
+    "You are marking a GCSE student's past-paper script that has ALREADY been marked by a teacher or from the mark scheme.",
+    "Read the marks the marker gave. For every question, work out which spec statements it tests, and for every mark lost, which statement it was lost on and why.",
+    "",
+    "Rules:",
+    "- Use only statement codes from the spec statement list below. Never invent a code.",
+    "- Statement breadth varies enormously: a bullet may be a single word (e.g. 'Cache') or cover eight sub-items. Map to the statement the lost mark actually belongs to, not merely the nearest topic.",
+    "- Each sub-topic carries scope guidance with 'Required' and 'Not required' text. Never map a question to a statement if that aspect is listed under 'Not required': the exam board has said it will not be examined, so do not send the student to revise it. If nothing fits, return an empty statementCodes list for that question.",
+    "- Cover every question on the paper, including full-mark ones (statementCodes only, no losses).",
+    "- Each loss needs one error category from the taxonomy and a short explanation locating the error in the student's working.",
+    "- Do not reproduce the question text or mark scheme in your explanations.",
+    "",
+    "Error taxonomy (use the key exactly):",
+    cats,
+  ].join("\n");
+}
+
+const NUMERIC = new Intl.Collator("en", { numeric: true });
+
+export function statementsBlock(subject: string, statements: SpecStatement[]): string {
+  // Sorted so the same spine always renders the same bytes regardless of query order.
+  const sorted = [...statements].sort(
+    (a, b) => NUMERIC.compare(a.topicPath, b.topicPath) || NUMERIC.compare(a.code, b.code),
+  );
+  const lines = [`Spec statement list for ${subject}. Codes are the only valid statementCode values.`];
+  let lastHeader = "";
+  for (const s of sorted) {
+    const guidance = s.guidance?.trim() ?? "";
+    const header = `${s.topicPath}\u0000${guidance}`;
+    if (header !== lastHeader) {
+      lines.push("", `## ${s.topicPath}`);
+      if (guidance) lines.push(`Scope guidance: ${guidance}`);
+      lastHeader = header;
+    }
+    lines.push(`- ${s.code}: ${s.text}`);
+  }
+  return lines.join("\n");
+}
+
+export function buildSystem(input: Pick<PaperDiagnosisInput, "subject" | "statements" | "markSchemeText">): SystemBlock[] {
+  return [
+    { type: "text", text: taxonomyBlock() },
+    { type: "text", text: statementsBlock(input.subject, input.statements) },
+    {
+      type: "text",
+      text: `Mark scheme for this paper:\n${input.markSchemeText}`,
+      cache_control: { type: "ephemeral", ttl: "1h" },
+    },
+  ];
+}
+
+function imageBlock(img: string) {
+  const m = /^data:(image\/(?:png|jpeg|gif|webp));base64,(.*)$/s.exec(img);
+  if (m) return { type: "image" as const, source: { type: "base64" as const, media_type: m[1] as "image/png", data: m[2] } };
+  const media_type = img.startsWith("iVBOR") ? "image/png" : img.startsWith("UklGR") ? "image/webp" : "image/jpeg";
+  return { type: "image" as const, source: { type: "base64" as const, media_type: media_type as "image/png", data: img } };
+}
+
+export function buildMessages(input: Pick<PaperDiagnosisInput, "paperRef" | "scriptImages">) {
+  return [
+    {
+      role: "user" as const,
+      content: [
+        ...input.scriptImages.map(imageBlock),
+        { type: "text" as const, text: `Marked script for paper ${input.paperRef}. Diagnose every question on the paper.` },
+      ],
+    },
+  ];
+}
