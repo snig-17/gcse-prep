@@ -5,6 +5,7 @@ import { applyDecay } from "../src/domain/mastery";
 import {
   confirmAttempt,
   listPending,
+  paperNumberOf,
   persistDecay,
   recentErrors,
   recomputeMastery,
@@ -17,7 +18,7 @@ const db = env.DB;
 const D = (day: number, h = 9) => `2027-03-${String(day).padStart(2, "0")}T${String(h).padStart(2, "0")}:30:00.000Z`;
 
 beforeEach(async () => {
-  for (const t of ["mark_loss", "mark_reading", "attempt_statement", "question_attempt", "question", "paper", "mastery", "error_category", "spec_statement"]) {
+  for (const t of ["mark_loss", "mark_reading", "attempt_statement", "exam_paper", "question_attempt", "question", "paper", "mastery", "error_category", "spec_statement"]) {
     await db.prepare(`DELETE FROM ${t}`).run();
   }
   await db.batch([
@@ -324,6 +325,68 @@ describe("fold safety (review round)", () => {
     const [a, b] = await Promise.allSettled([confirmAttempt(racy, id), confirmAttempt(racy, id)]);
     expect([a.status, b.status]).toEqual(["fulfilled", "rejected"]);
     expect(await countLosses(id)).toBe(1);
+  });
+
+  it("a confirm that lost a race cannot overwrite the confirmed row's date or marks (content UPDATE guarded)", async () => {
+    const id = await recordAttempt(db, aiDraft({ statementId: 1, correct: true, at: D(1), marksAvailable: 2, marksAwarded: 2 }));
+    let arrived = 0;
+    let release!: () => void;
+    const barrier = new Promise<void>((r) => (release = r));
+    const racy = {
+      prepare: (q: string) => db.prepare(q),
+      batch: async (s: D1PreparedStatement[]) => {
+        if (arrived++ < 2) {
+          if (arrived === 2) release();
+          await barrier;
+        }
+        return db.batch(s);
+      },
+    } as unknown as D1Database;
+    const [a, b] = await Promise.allSettled([
+      confirmAttempt(racy, id),
+      confirmAttempt(racy, id, { at: D(15), marksAwarded: 1, conditions: "open" }),
+    ]);
+    expect([a.status, b.status]).toEqual(["fulfilled", "rejected"]);
+    const r = await db.prepare("SELECT date, marks_awarded, conditions FROM question_attempt WHERE id = ?").bind(id).first();
+    expect(r).toEqual({ date: D(1), marks_awarded: 2, conditions: "closed_timed" });
+  });
+
+  it("the decay interval in the fold tracks the statement's OWN subject's papers, not the nearest paper overall", async () => {
+    await db.batch([
+      db.prepare("INSERT INTO spec_statement (id, subject, code, text, topic_path, assessed_on_paper_1) VALUES (10,'AAA','1','a','t',1),(11,'BBB','1','b','t',1)"),
+      db.prepare("INSERT INTO exam_paper (subject, paper_code, date, duration_minutes, max_marks, verified) VALUES ('AAA','AAA/1','2027-04-01',60,50,1),('BBB','BBB/1','2027-12-01',60,50,1)"),
+    ]);
+    for (const sid of [10, 11]) {
+      await recordAttempt(db, manual({ statementId: sid, correct: true, at: D(1) }));
+      await recordAttempt(db, manual({ statementId: sid, correct: true, at: D(21) })); // 20 days later
+    }
+    // AAA: exam ~11 days out at the second attempt -> short interval -> decayed in between -> only `correct`.
+    expect((await getMastery(db, 10)).state).toBe("correct");
+    // BBB: exam far out -> long interval -> still fresh -> a timed pass 20 days on is `retained`.
+    // Deriving the interval from every paper in the table would make BBB `correct` as well.
+    expect((await getMastery(db, 11)).state).toBe("retained");
+  });
+
+  it("sciences resolve papers via paper2AssessesAll (Paper 2 assesses everything); J277 does not", async () => {
+    await db.batch([
+      db.prepare("INSERT INTO spec_statement (id, subject, code, text, topic_path, assessed_on_paper_1) VALUES (20,'4PH1','1','a','t',1),(21,'J277','1','b','t',1)"),
+      // Contrived dates (Paper 2 sooner than Paper 1) so the two rules give different answers.
+      db.prepare(
+        `INSERT INTO exam_paper (subject, paper_code, date, duration_minutes, max_marks, verified) VALUES
+         ('4PH1','4PH1/1P','2027-12-01',60,50,1),('4PH1','4PH1/2P','2027-04-01',60,50,1),
+         ('J277','J277/01','2027-12-01',60,50,1),('J277','J277/02','2027-04-01',60,50,1)`,
+      ),
+    ]);
+    for (const sid of [20, 21]) {
+      await recordAttempt(db, manual({ statementId: sid, correct: true, at: D(1) }));
+      await recordAttempt(db, manual({ statementId: sid, correct: true, at: D(21) }));
+    }
+    expect((await getMastery(db, 20)).state).toBe("correct"); // science: Paper 2 (near) also assesses it
+    expect((await getMastery(db, 21)).state).toBe("retained"); // J277 Paper-1 statement: Paper 1 only (far)
+  });
+
+  it("paperNumberOf handles every seeded code shape", () => {
+    expect(["J277/01", "J277/02", "4BI1/1B", "4PH1/2P", "0992/12", "0992/22", "1HI0/3"].map(paperNumberOf)).toEqual([1, 2, 1, 2, 1, 2, 3]);
   });
 
   it("recomputeMastery is idempotent over applied evidence: it does not un-decay a decayed row", async () => {

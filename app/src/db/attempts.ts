@@ -16,7 +16,7 @@ import {
   type Conditions,
   type MasteryRow,
 } from "../domain/mastery";
-import { daysToExamFor } from "../domain/scheduler";
+import { assessingPapers, daysToExamFor, type PaperDate } from "../domain/scheduler";
 import { intervalDays } from "../domain/spacing";
 import { MASTERY_COLUMNS, fromDb, getMastery, saveMasteryStatement } from "./mastery";
 
@@ -55,6 +55,18 @@ export type PendingAttempt = {
   statements: StatementResult[];
   losses: MarkLossInput[];
 };
+
+/**
+ * Subjects where Paper 2 assesses ALL content (the Pearson sciences). Everything else splits
+ * by paper (J277). Must match how the scheduler is fed; Task 10 should reuse this set.
+ */
+export const PAPER2_ASSESSES_ALL: ReadonlySet<string> = new Set(["4BI1", "4CH1", "4PH1"]);
+
+/** Paper number from an exam_paper.paper_code: J277/01 -> 1, 4BI1/2B -> 2, 0992/22 -> 2. */
+export function paperNumberOf(paperCode: string): number {
+  const m = /\/0*(\d)/.exec(paperCode);
+  return m ? Number(m[1]) : 1;
+}
 
 export class ValidationError extends Error {
   constructor(message: string) {
@@ -289,13 +301,32 @@ export async function confirmAttempt(db: D1Database, id: number, edits: Partial<
  * happened between attempts and could certify `retained` where the live history had decayed.
  * Idempotent: applied evidence is marked and never folded twice.
  */
-export async function recomputeMastery(db: D1Database, statementIds: number[], intervalOverride?: number): Promise<void> {
-  // Same interval derivation as the nightly decay job (scheduler ORDERING CONTRACT).
-  const { results: examRows } = await db.prepare("SELECT date, verified FROM exam_paper").all<{ date: string; verified: number }>();
-  const papers = examRows.map((e) => ({ paperNumber: 1, date: new Date(e.date), verified: e.verified === 1 }));
-  const intervalAt = (at: Date): number =>
-    intervalOverride ?? intervalDays(daysToExamFor(papers, at));
+export async function recomputeMastery(db: D1Database, statementIds: number[]): Promise<void> {
+  // Same interval derivation as the scheduler (its ORDERING CONTRACT): only the papers that
+  // actually ASSESS this statement, resolved through assessingPapers, never every paper in
+  // the table (a Physics statement must not decay against a Computer Science date).
+  const { results: examRows } = await db
+    .prepare("SELECT subject, paper_code, date, verified FROM exam_paper")
+    .all<{ subject: string; paper_code: string; date: string; verified: number }>();
+  const allPapers = examRows.map((e) => ({
+    subject: e.subject,
+    paper: { paperNumber: paperNumberOf(e.paper_code), date: new Date(e.date), verified: e.verified === 1 } as PaperDate,
+  }));
+  const intervalFor = async (statementId: number): Promise<(at: Date) => number> => {
+    const st = await db
+      .prepare("SELECT subject, assessed_on_paper_1 AS p1 FROM spec_statement WHERE id = ?")
+      .bind(statementId)
+      .first<{ subject: string; p1: number }>();
+    const papers = st
+      ? assessingPapers(
+          { assessedOnPaper1: st.p1 === 1, paper2AssessesAll: PAPER2_ASSESSES_ALL.has(st.subject) },
+          allPapers.filter((x) => x.subject === st.subject).map((x) => x.paper),
+        )
+      : [];
+    return (at) => intervalDays(daysToExamFor(papers, at));
+  };
   for (const statementId of new Set(statementIds)) {
+    const intervalAt = await intervalFor(statementId);
     const { results } = await db
       .prepare(
         `SELECT s.question_attempt_id AS attempt_id, s.correct, qa.date, qa.conditions
