@@ -208,6 +208,35 @@ describe("the nightly decay job", () => {
     expect(r.updatedAt).toBe("2027-01-01T00:00:00.000Z");
   });
 
+  // Each anchor clause of the guard needs its own race: a racing write that changes ONLY that
+  // column (state and updated_at untouched) must still stop the stale `decayed` landing.
+  const raceOnly = (sql: string): D1Database =>
+    ({
+      prepare: (q: string) => db.prepare(q),
+      batch: async (stmts: D1PreparedStatement[]) => {
+        await db.prepare(sql).run();
+        return db.batch(stmts);
+      },
+    }) as unknown as D1Database;
+
+  it("does not overwrite a retained row whose ONLY change is a backdated timed fold moving last_timed_correct_at", async () => {
+    await stmt(1, "4BI1");
+    await setMastery(1, "retained", { lastCorrectAt: "2020-01-02T09:00:00.000Z", lastTimedCorrectAt: "2020-01-01T09:00:00.000Z", updatedAt: "2027-01-01T00:00:00.000Z" });
+    await decayAll(raceOnly(`UPDATE mastery SET last_timed_correct_at = '${ago(1)}' WHERE statement_id = 1`), NOW);
+    const r = await getMastery(db, 1);
+    expect(r.state).toBe("retained");
+    expect(r.lastTimedCorrectAt).toBe(ago(1));
+  });
+
+  it("does not overwrite a correct row whose ONLY change is last_correct_at", async () => {
+    await stmt(1, "4BI1");
+    await setMastery(1, "correct", { lastCorrectAt: "2020-01-01T09:00:00.000Z", updatedAt: "2027-01-01T00:00:00.000Z" });
+    await decayAll(raceOnly(`UPDATE mastery SET last_correct_at = '${ago(1)}' WHERE statement_id = 1`), NOW);
+    const r = await getMastery(db, 1);
+    expect(r.state).toBe("correct");
+    expect(r.lastCorrectAt).toBe(ago(1));
+  });
+
   it("is wired as the Worker's scheduled handler", async () => {
     const mod = (await import("../src/index")).default as any;
     expect(typeof mod.scheduled).toBe("function");
