@@ -37,9 +37,38 @@ describe("J277 spec extraction", () => {
       expect(x.text).not.toMatch(/Required|Not required|Alternatives|Version 3\.1|Cambridge OCR|[üû§]/);
     }
     expect(new Set(s.map((x) => x.code)).size).toBe(s.length);
-    expect(s.find((x) => x.code === "1.2.2.2")!.text).toBe("Common types of storage: Optical Magnetic Solid state");
+    // Sub-items keep their boundaries ("; ") and the nested level renders as parentheses, no raw glyphs.
+    expect(s.find((x) => x.code === "1.2.2.2")!.text).toBe("Common types of storage: Optical; Magnetic; Solid state");
+    expect(s.find((x) => x.code === "1.3.2.1")!.text).toBe("Modes of connection: Wired (Ethernet); Wireless (Wi-Fi; Bluetooth)");
+    expect(s.every((x) => !/[•¨]/.test(x.text))).toBe(true);
     expect(s.find((x) => x.code === "1.3.1.3")!.text).toBe("The different roles of computers in a client-server and a peer-to-peer network");
     expect(s.find((x) => x.code === "1.2.4.8")!.topicPath).toBe("1.2.4 Data storage > Characters");
+  });
+
+  it("attaches each sub-topic's Required / Not required guidance to its bullets", () => {
+    const g = (code: string) => s.find((x) => x.code === code)!.guidance!;
+    expect(s.every((x) => typeof x.guidance === "string" && x.guidance.startsWith("Required:"))).toBe(true);
+    // 1.2.2: the explicit exclusion must travel with every bullet of the sub-topic.
+    const secondary = s.filter((x) => x.topicPath.startsWith("1.2.2"));
+    expect(secondary).toHaveLength(4);
+    for (const x of secondary) {
+      expect(x.guidance).toContain("Not required: Understanding of the component parts of these types of storage.");
+      expect(x.guidance).toContain("Recognise a range of secondary storage devices/media");
+    }
+    // 1.2.4 has four labelled groups, each with its own guidance block.
+    expect(g("1.2.4.1")).toContain("Denary number range 0 – 255");
+    expect(g("1.2.4.6")).toContain("Not required: Memorisation of character set codes.");
+    expect(g("1.2.4.9")).toContain("Metadata stores additional image information");
+    expect(g("1.2.4.12")).toContain("Bit depth");
+    expect(g("1.2.3.1")).toContain("Alternatives: Use of 1,024");
+    expect(g("1.2.3.1")).toContain("image width (px)");
+    // 29 distinct blocks: 26 sub-topics, with 1.2.4 split into four groups.
+    expect(new Set(s.map((x) => x.guidance)).size).toBe(29);
+  });
+
+  it("keeps guidance free of the operator, gate and truth-table pictures", () => {
+    for (const x of s) expect(x.guidance).not.toMatch(/\S\s{3,}\S|[üû§¨•]|Version 3\.1|Cambridge OCR|Flowchart symbols|Conjunction/);
+    expect(s.find((x) => x.code === "2.4.1.1")!.guidance).toContain("Alternatives: Use of other valid notation");
   });
 
   it("matches the committed seed JSON", () => {

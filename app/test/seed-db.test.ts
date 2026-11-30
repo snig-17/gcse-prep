@@ -27,6 +27,10 @@ describe("seedStatements for J277", () => {
     expect(row).toEqual({ n: 89, p1: 53 });
     const total = await env.DB.prepare("SELECT COUNT(*) n FROM spec_statement").first<{ n: number }>();
     expect(total!.n).toBe(553 + 89);
+    const g = await env.DB.prepare("SELECT guidance FROM spec_statement WHERE subject = 'J277' AND code = '1.2.2.2'").first<{ guidance: string }>();
+    expect(g!.guidance).toContain("Not required: Understanding of the component parts");
+    const bio = await env.DB.prepare("SELECT COUNT(*) n FROM spec_statement WHERE subject != 'J277' AND guidance IS NOT NULL").first<{ n: number }>();
+    expect(bio!.n).toBe(0);
   });
 });
 

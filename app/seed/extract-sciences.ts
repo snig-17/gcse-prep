@@ -6,6 +6,8 @@ export interface SpecStatement {
   text: string;
   topicPath: string;
   assessedOnPaper1: boolean;
+  /** Scope guidance ("Required: ...; Not required: ..."). Only J277 has it; the sciences leave it unset. */
+  guidance?: string | null;
 }
 
 // Pearson marks Paper-2-only content with a trailing subject letter on the code.

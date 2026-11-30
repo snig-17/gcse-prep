@@ -11,13 +11,13 @@ export const J277_STATEMENTS: SpecStatement[] = j277;
 /** Insert-or-update statements by (subject, code). Returns the number of statements written. */
 export async function seedStatements(db: D1Database, statements: SpecStatement[]): Promise<number> {
   const stmt = db.prepare(
-    `INSERT INTO spec_statement (subject, code, text, topic_path, assessed_on_paper_1)
-     VALUES (?1, ?2, ?3, ?4, ?5)
-     ON CONFLICT (subject, code) DO UPDATE SET text = ?3, topic_path = ?4, assessed_on_paper_1 = ?5`
+    `INSERT INTO spec_statement (subject, code, text, topic_path, assessed_on_paper_1, guidance)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+     ON CONFLICT (subject, code) DO UPDATE SET text = ?3, topic_path = ?4, assessed_on_paper_1 = ?5, guidance = ?6`
   );
   for (let i = 0; i < statements.length; i += 100) {
     await db.batch(
-      statements.slice(i, i + 100).map((s) => stmt.bind(s.subject, s.code, s.text, s.topicPath, s.assessedOnPaper1 ? 1 : 0))
+      statements.slice(i, i + 100).map((s) => stmt.bind(s.subject, s.code, s.text, s.topicPath, s.assessedOnPaper1 ? 1 : 0, s.guidance ?? null))
     );
   }
   return statements.length;
