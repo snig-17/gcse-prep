@@ -5,6 +5,8 @@ declare global {
     interface Env {
       DB: D1Database;
       SCRIPTS: R2Bucket;
+      UPLOAD_SIGNING_KEY: string;
+      UPLOAD_TOKEN?: string;
       TEST_MIGRATIONS: D1Migration[];
     }
   }

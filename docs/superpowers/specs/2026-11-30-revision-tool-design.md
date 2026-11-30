@@ -257,6 +257,40 @@ posting to a presigned R2 URL. The Cloudflare Access cookie behaviour from a
 Shortcut is a genuine unknown. Spike this before anything else; it is the
 highest-friction step and friction is anti-goal 1.
 
+#### 7.6.1 Transport spike outcome (recorded 2026-11-30)
+
+**Proven (server side, local Workers runtime):**
+- R2 *bindings* cannot presign URLs. S3-style presigning needs R2 S3-API
+  credentials as secrets, targets `r2.cloudflarestorage.com`, and cannot be run
+  locally. The spike instead uses a **Worker-signed URL**: `POST /api/upload-url`
+  `{subject}` returns `{url, key}`; the URL is HMAC-signed and expires in 10 min;
+  `PUT` to it streams the body into the `SCRIPTS` bucket and inserts a `capture`
+  row (`status='pending'`). Test `app/test/upload.test.ts` issues a URL, PUTs
+  200 KB of real bytes, reads them back from R2, asserts byte equality, and
+  asserts tampered/expired URLs are refused and write nothing.
+- Because the PUT URL carries its own credential, it works whether or not that
+  route sits behind Access.
+
+**UNTESTED, pending a real device:** whether an iOS Shortcut can reach either
+endpoint through Cloudflare Access. No iPad and no deployed Worker were
+available. Nothing below the line is a finding; it is the plan for finding out.
+
+**Open decision (choose after the device test):**
+1. *Everything behind Access; Shortcut sends a Service Token.* Needs a Service
+   Token (Client ID + Secret) created in Zero Trust, a Service Auth policy on
+   the app, and the Shortcut sending `CF-Access-Client-Id` and
+   `CF-Access-Client-Secret` headers on both calls. The secret lives in the
+   Shortcut on her iPad and is long-lived until rotated. Unknown: whether the
+   second call (PUT) needs the headers too (it does if the route is protected).
+2. *Exclude `/api/upload-url` and `/api/upload` from Access (Bypass policy),
+   protect with `UPLOAD_TOKEN` bearer (already implemented, optional) plus the
+   signed PUT URL.* Fewer moving parts in the Shortcut; the bearer is the sole
+   gate on issuing URLs, so it must be a long random secret.
+3. *Shortcut path fails:* fall back to a Safari upload page behind normal Access
+   login (cookie-based, works in a browser by construction, more taps).
+Do not design the rest of capture around any of these until one is observed
+working on the device. Recipe: `.superpowers/sdd/2026-11-30-revision-tool/task-2-report.md`.
+
 ### 7.7 What she sees
 
 **Today** — the queue, each item with an action and a reason.
