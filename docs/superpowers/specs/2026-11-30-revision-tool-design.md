@@ -1,7 +1,7 @@
 # Revision tool — design
 
 **Date:** 2026-11-30
-**Status:** awaiting approval
+**Status:** approved 2026-11-30
 **For:** one student, Year 11, sitting 7 subjects in the May/June 2027 series
 
 > This repository is **public** by the owner's explicit decision, taken after
