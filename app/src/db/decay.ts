@@ -30,7 +30,11 @@ export async function decayAll(db: D1Database, now: Date): Promise<number> {
     const after = applyDecay(before, now, decayIntervalAt(papers, now));
     if (after.state !== before.state) {
       stmts.push(
-        db.prepare("UPDATE mastery SET state = ?, updated_at = ? WHERE statement_id = ?").bind(after.state, after.updatedAt, after.statementId),
+        // Guarded on the snapshot's updated_at: a fold that landed since our SELECT has
+        // moved it, and a stale `decayed` must not overwrite that newer row.
+        db
+          .prepare("UPDATE mastery SET state = ?, updated_at = ? WHERE statement_id = ? AND updated_at = ?")
+          .bind(after.state, after.updatedAt, after.statementId, before.updatedAt),
       );
     }
   }

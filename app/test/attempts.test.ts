@@ -6,13 +6,14 @@ import {
   confirmAttempt,
   listPending,
   paperNumberOf,
-  persistDecay,
   recentErrors,
   recomputeMastery,
   recordAttempt,
   type AttemptInput,
 } from "../src/db/attempts";
+import { decayAll } from "../src/db/decay";
 import { getMastery, listMastery, saveMastery } from "../src/db/mastery";
+import { DEFAULT_DAYS_TO_EXAM, intervalDays } from "../src/domain/spacing";
 
 const db = env.DB;
 const D = (day: number, h = 9) => `2027-03-${String(day).padStart(2, "0")}T${String(h).padStart(2, "0")}:30:00.000Z`;
@@ -235,23 +236,23 @@ describe("mastery persistence mapping", () => {
     expect(row).toMatchObject({ lastFailureAt: D(2), lastAttemptAt: D(5), lastCorrectAt: D(5), lastTimedCorrectAt: D(5), state: "correct" });
   });
 
-  it("persistDecay writes only what applyDecay returns and never touches last_attempt_at / last_failure_at", async () => {
+  it("decayAll writes only what applyDecay returns and never touches last_attempt_at / last_failure_at", async () => {
     const row: MasteryRow = { ...full, state: "correct" };
     await saveMastery(db, row);
     const now = new Date("2027-09-01T00:00:00.000Z");
-    const expected = applyDecay(row, now, 14);
+    const expected = applyDecay(row, now, intervalDays(DEFAULT_DAYS_TO_EXAM)); // no exam rows: default interval
     expect(expected.state).toBe("decayed");
-    expect(await persistDecay(db, now, 14)).toBe(1);
+    expect(await decayAll(db, now)).toBe(1);
     const after = await getMastery(db, 3);
     expect(after).toEqual(expected);
     expect(after.lastAttemptAt).toBe(full.lastAttemptAt);
     expect(after.lastFailureAt).toBe(full.lastFailureAt);
-    expect(await persistDecay(db, now, 14)).toBe(0);
+    expect(await decayAll(db, now)).toBe(0);
   });
 
   it("a delayed-logged paper after a decay run still counts as timed evidence (decay does not move lastAttemptAt)", async () => {
     await recordAttempt(db, manual({ statementId: 1, correct: true, at: D(1) }));
-    await persistDecay(db, new Date("2027-04-30T00:00:00.000Z"), 14);
+    await decayAll(db, new Date("2027-04-30T00:00:00.000Z"));
     expect(await masteryOf(1)).toBe("decayed");
     await recordAttempt(db, manual({ statementId: 1, correct: true, at: D(20) })); // sat before decay, logged after
     expect((await getMastery(db, 1)).lastTimedCorrectAt).toBe(D(20));
@@ -267,7 +268,7 @@ describe("fold safety (review round)", () => {
     await recordAttempt(db, manual({ statementId: 1, correct: true, at: D(1) })); // March, correct, anchor D(1)
     // a failed/raced confirm leaves evidence applied = 0 although mastery already reflects it
     await db.prepare("UPDATE attempt_statement SET applied = 0").run();
-    await persistDecay(db, new Date("2027-05-01T00:00:00.000Z"), 14); // overnight decay
+    await decayAll(db, new Date("2027-05-01T00:00:00.000Z")); // overnight decay
     expect(await masteryOf(1)).toBe("decayed");
     await recordAttempt(db, manual({ statementId: 1, correct: true, at: MAY(2) })); // ONE new timed paper
     const row = await getMastery(db, 1);
@@ -391,7 +392,7 @@ describe("fold safety (review round)", () => {
 
   it("recomputeMastery is idempotent over applied evidence: it does not un-decay a decayed row", async () => {
     await recordAttempt(db, manual({ statementId: 1, correct: true, at: D(1) }));
-    await persistDecay(db, new Date("2027-05-01T00:00:00.000Z"), 14);
+    await decayAll(db, new Date("2027-05-01T00:00:00.000Z"));
     expect(await masteryOf(1)).toBe("decayed");
     await recomputeMastery(db, [1]); // nothing unapplied: must be a no-op
     expect(await masteryOf(1)).toBe("decayed");

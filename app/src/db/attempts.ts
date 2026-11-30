@@ -14,11 +14,10 @@ import {
   applyDecay,
   nextState,
   type Conditions,
-  type MasteryRow,
 } from "../domain/mastery";
 import { PAPER2_ASSESSES_ALL, decayIntervalAt, papersFor, paperNumberOf } from "../domain/papers";
 import { loadExamPapers } from "./papers";
-import { MASTERY_COLUMNS, fromDb, getMastery, saveMasteryStatement } from "./mastery";
+import { getMastery, saveMasteryStatement } from "./mastery";
 
 export type QuestionType = "short" | "calculation" | "extended_levels";
 export type RecordableOrigin = "manual" | "ai_pending";
@@ -336,29 +335,6 @@ export async function recomputeMastery(db: D1Database, statementIds: number[]): 
       ),
     ]);
   }
-}
-
-/**
- * Persist decay. Writes ONLY what applyDecay returns that can change - state and
- * updated_at - and only for rows whose state actually moved. last_attempt_at and
- * last_failure_at are never touched: decay is a clock event, not an attempt.
- */
-export async function persistDecay(db: D1Database, now: Date, intervalDays: number): Promise<number> {
-  const { results } = await db
-    .prepare(`SELECT ${MASTERY_COLUMNS} FROM mastery WHERE state IN ('correct','retained')`)
-    .all<Parameters<typeof fromDb>[0]>();
-  const stmts: D1PreparedStatement[] = [];
-  for (const r of results) {
-    const before: MasteryRow = fromDb(r);
-    const after = applyDecay(before, now, intervalDays);
-    if (after.state !== before.state) {
-      stmts.push(
-        db.prepare("UPDATE mastery SET state = ?, updated_at = ? WHERE statement_id = ?").bind(after.state, after.updatedAt, after.statementId),
-      );
-    }
-  }
-  if (stmts.length) await db.batch(stmts);
-  return stmts.length;
 }
 
 /** Recent error-category keys per statement, for scheduler input. Pending drafts are excluded. */

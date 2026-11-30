@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { confirmAttempt, recordAttempt, type AttemptInput } from "../src/db/attempts";
 import { getMastery, saveMastery } from "../src/db/mastery";
 import { runScheduled } from "../src/cron";
+import { decayAll } from "../src/db/decay";
 import { computeCoverage, computeToday, PLAN_DEFAULT_DAYS, PLAN_END_BUFFER_DAYS, PLAN_START } from "../src/db/readmodel";
 import type { MasteryRow, MasteryState } from "../src/domain/mastery";
 
@@ -120,18 +121,32 @@ describe("GET /api/coverage", () => {
       expect((await computeCoverage(db, at(1)))["4BI1"].onTrack).toBe(false);
     });
 
-    it("an unverified exam date does not set the plan's end; a verified one does", async () => {
+    it("the plan end is anchored per subject to its EARLIEST paper minus the buffer, so verifying a date changes the label and never the number", async () => {
       await ten();
-      await exam("4BI1", "4BI1/02", "2027-02-01T09:00:00.000Z", false);
-      let c = (await computeCoverage(db, NOW))["4BI1"];
+      await stmt(11, "4CH1");
+      await exam("4BI1", "4BI1/02", "2027-06-01T09:00:00.000Z", false);
+      await exam("4BI1", "4BI1/01", "2027-05-11T09:00:00.000Z", false); // earliest
+      await exam("4CH1", "4CH1/01", "2027-06-20T09:00:00.000Z", false);
+      const expected = new Date(Date.parse("2027-05-11T09:00:00.000Z") - PLAN_END_BUFFER_DAYS * DAY).toISOString();
+      const before = (await computeCoverage(db, NOW))["4BI1"];
+      expect(before.planEnd).toBe(expected);
+      expect(before.planEndSource).toBe("unverified");
+      // Other subjects' papers do not move it.
+      expect((await computeCoverage(db, NOW))["4CH1"].planEnd).not.toBe(expected);
+      await db.prepare("UPDATE exam_paper SET verified = 1 WHERE subject = '4BI1'").run();
+      const after = (await computeCoverage(db, NOW))["4BI1"];
+      expect(after.planEnd).toBe(before.planEnd);
+      expect(after.targetByNow).toBe(before.targetByNow);
+      expect(after.onTrack).toBe(before.onTrack);
+      expect(after.planEndSource).toBe("verified");
+    });
+
+    it("with no exam rows the plan falls back to the default length, and dates count as unverified", async () => {
+      await ten();
+      const c = (await computeCoverage(db, NOW))["4BI1"];
       expect(c.planEnd).toBe(new Date(PLAN_START.getTime() + PLAN_DEFAULT_DAYS * DAY).toISOString());
       expect(c.planEndSource).toBe("default");
       expect(c.datesUnverified).toBe(true);
-
-      await exam("4BI1", "4BI1/01", "2027-06-01T09:00:00.000Z", true);
-      c = (await computeCoverage(db, NOW))["4BI1"];
-      expect(c.planEnd).toBe(new Date(Date.parse("2027-06-01T09:00:00.000Z") - PLAN_END_BUFFER_DAYS * DAY).toISOString());
-      expect(c.planEndSource).toBe("verified_exam_date");
     });
   });
 });
@@ -155,6 +170,22 @@ describe("the nightly decay job", () => {
     expect(r.state).toBe("decayed");
     expect(r.lastAttemptAt).toBe(ago(400));
     expect(r.lastFailureAt).toBe(ago(500));
+  });
+
+  it("does not overwrite a row a fold updated after the cron's snapshot read", async () => {
+    await stmt(1, "4BI1");
+    await setMastery(1, "correct", { lastCorrectAt: "2020-01-01T09:00:00.000Z" });
+    // Simulate a fold landing between decayAll's SELECT and its UPDATE.
+    const racing = {
+      prepare: (q: string) => db.prepare(q),
+      batch: async (stmts: D1PreparedStatement[]) => {
+        await db.prepare("UPDATE mastery SET state = 'correct', last_correct_at = ?, updated_at = ? WHERE statement_id = 1").bind(ago(0), ago(0)).run();
+        return db.batch(stmts);
+      },
+    } as unknown as D1Database;
+    await decayAll(racing, NOW);
+    expect(await stateOf(1)).toBe("correct");
+    expect((await getMastery(db, 1)).lastCorrectAt).toBe(ago(0));
   });
 
   it("is wired as the Worker's scheduled handler", async () => {
@@ -302,6 +333,22 @@ describe("GET /api/today", () => {
     expect((await computeCoverage(db, NOW))["4BI1"]).toMatchObject({ decayed: 2, correct: 0 });
     // Nothing was written: the stored state is untouched until the cron persists it.
     expect(await stateOf(1)).toBe("correct");
+  });
+
+  it("read-time decay uses each statement's OWN subject's interval (near exam: decayed; far exam: still correct)", async () => {
+    await stmt(1, "4PH1"); await stmt(2, "4CH1");
+    await exam("4PH1", "4PH1/1", ahead(20), true);
+    await exam("4PH1", "4PH1/2", ahead(25), true);
+    await exam("4CH1", "4CH1/1", ahead(200), true);
+    await exam("4CH1", "4CH1/2", ahead(205), true);
+    await setMastery(1, "correct", { lastCorrectAt: ago(10) });
+    await setMastery(2, "correct", { lastCorrectAt: ago(10) });
+    const c = await computeCoverage(db, NOW);
+    expect(c["4PH1"]).toMatchObject({ decayed: 1, correct: 0 });
+    expect(c["4CH1"]).toMatchObject({ decayed: 0, correct: 1 });
+    const items = (await computeToday(db, NOW, 600)).items;
+    expect(items.find((i) => i.statementId === 1)).toMatchObject({ action: "retrieve" }); // decayed, not an untimed-recent paper check
+    expect(items.find((i) => i.statementId === 2)).toBeUndefined(); // correct and not yet due
   });
 
   describe("AI drafts affect nothing until the student confirms", () => {

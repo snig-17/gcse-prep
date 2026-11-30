@@ -24,9 +24,22 @@ const MS_PER_DAY = 86_400_000;
 // statements (correct / retained) is reported alongside, with no target.
 
 export const PLAN_START = new Date("2026-11-30T00:00:00.000Z");
-/** Plan length when no VERIFIED exam date exists to anchor the end (~ end of April 2027). */
+/**
+ * Plan length when a subject has NO exam row at all. 150 days is ~end of April 2027: a
+ * stand-in for "consolidate before the May sittings", used only as a last resort.
+ */
 export const PLAN_DEFAULT_DAYS = 150;
-/** The first pass finishes this long before the last verified paper. */
+/**
+ * The first pass finishes this long before the subject's EARLIEST paper, leaving two weeks
+ * to consolidate (retrieve, drill, timed checks) before she sits anything.
+ *
+ * Anchored per subject, to its earliest paper, whether or not that date is verified. This
+ * is deliberate and is NOT a breach of the rule that an unverified date is never
+ * authoritative: that rule guards decay intensity (domain/papers.ts), where a wrong date
+ * changes her actual workload. Here an unverified date only sets a soft planning target.
+ * Using it either way means verifying a date changes `planEndSource`'s label and never the
+ * number, so her progress bar cannot jump when a date is confirmed.
+ */
 export const PLAN_END_BUFFER_DAYS = 14;
 /** Daily time budget when the caller gives none. */
 export const DEFAULT_CAPACITY_MINUTES = 60;
@@ -126,9 +139,9 @@ export type SubjectCoverage = {
   targetByNow: number;
   onTrack: boolean;
   planEnd: string;
-  /** `default` when no verified exam date exists to anchor the plan. */
-  planEndSource: "verified_exam_date" | "default";
-  /** True when any of this subject's exam dates is unverified. Surface it. */
+  /** Whose date anchors the plan end: the earliest paper, verified or not; `default` if no paper. */
+  planEndSource: "verified" | "unverified" | "default";
+  /** True when no verified exam date exists, or any is unverified. Surface it. */
   datesUnverified: boolean;
 };
 
@@ -141,12 +154,14 @@ export async function computeCoverage(db: D1Database, now: Date): Promise<Record
     const count = (st: MasteryState) => mine.filter((s) => s.row.state === st).length;
     const started = mine.filter((s) => s.row.state !== "unseen").length;
 
-    const verified = exams.filter((e) => e.subject === subject && e.verified);
-    const lastVerified = verified.length ? Math.max(...verified.map((e) => e.date.getTime())) : null;
+    const own = exams.filter((e) => e.subject === subject);
+    const earliest = own.length ? own.reduce((a, b) => (b.date.getTime() < a.date.getTime() ? b : a)) : null;
     const planEnd =
-      lastVerified === null
+      earliest === null
         ? PLAN_START.getTime() + PLAN_DEFAULT_DAYS * MS_PER_DAY
-        : lastVerified - PLAN_END_BUFFER_DAYS * MS_PER_DAY;
+        : earliest.date.getTime() - PLAN_END_BUFFER_DAYS * MS_PER_DAY;
+    const planEndSource: SubjectCoverage["planEndSource"] =
+      earliest === null ? "default" : earliest.verified ? "verified" : "unverified";
     const span = planEnd - PLAN_START.getTime();
     const fraction = span > 0 ? Math.min(1, Math.max(0, (now.getTime() - PLAN_START.getTime()) / span)) : 1;
     const targetByNow = Math.round(mine.length * fraction);
@@ -162,8 +177,9 @@ export async function computeCoverage(db: D1Database, now: Date): Promise<Record
       targetByNow,
       onTrack: started >= targetByNow,
       planEnd: new Date(planEnd).toISOString(),
-      planEndSource: lastVerified === null ? "default" : "verified_exam_date",
-      datesUnverified: exams.some((e) => e.subject === subject && !e.verified),
+      planEndSource,
+      // True whenever no verified date exists (zero rows included) or any date is unverified.
+      datesUnverified: !own.some((e) => e.verified) || own.some((e) => !e.verified),
     };
   }
   return out;
