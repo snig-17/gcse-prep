@@ -2,6 +2,7 @@
   "name": "gcse-revision-tool",
   "main": "src/index.ts",
   "compatibility_date": "2026-08-01",
+  "triggers": { "crons": ["17 2 * * *"] },
   "d1_databases": [
     {
       "binding": "DB",

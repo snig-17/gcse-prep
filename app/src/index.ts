@@ -1,5 +1,8 @@
 import { Hono } from "hono";
+import { runScheduled } from "./cron";
+import { coverage } from "./routes/coverage";
 import { log } from "./routes/log";
+import { today } from "./routes/today";
 import { upload } from "./routes/upload";
 
 export type Bindings = {
@@ -14,5 +17,13 @@ const app = new Hono<{ Bindings: Bindings }>();
 
 app.route("/", upload);
 app.route("/", log);
+app.route("/", today);
+app.route("/", coverage);
 
-export default app;
+export default {
+  fetch: app.fetch,
+  // Nightly Cron Trigger (wrangler.jsonc): age knowledge.
+  async scheduled(controller: ScheduledController, env: Bindings, ctx: ExecutionContext) {
+    ctx.waitUntil(runScheduled(env, new Date(controller.scheduledTime)));
+  },
+};

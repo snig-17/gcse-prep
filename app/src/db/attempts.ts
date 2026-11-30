@@ -16,8 +16,8 @@ import {
   type Conditions,
   type MasteryRow,
 } from "../domain/mastery";
-import { assessingPapers, daysToExamFor, type PaperDate } from "../domain/scheduler";
-import { intervalDays } from "../domain/spacing";
+import { PAPER2_ASSESSES_ALL, decayIntervalAt, papersFor, paperNumberOf } from "../domain/papers";
+import { loadExamPapers } from "./papers";
 import { MASTERY_COLUMNS, fromDb, getMastery, saveMasteryStatement } from "./mastery";
 
 export type QuestionType = "short" | "calculation" | "extended_levels";
@@ -58,17 +58,8 @@ export type PendingAttempt = {
   losses: MarkLossInput[];
 };
 
-/**
- * Subjects where Paper 2 assesses ALL content (the Pearson sciences). Everything else splits
- * by paper (J277). Must match how the scheduler is fed; Task 10 should reuse this set.
- */
-export const PAPER2_ASSESSES_ALL: ReadonlySet<string> = new Set(["4BI1", "4CH1", "4PH1"]);
-
-/** Paper number from an exam_paper.paper_code: J277/01 -> 1, 4BI1/2B -> 2, 0992/22 -> 2. */
-export function paperNumberOf(paperCode: string): number {
-  const m = /\/0*(\d)/.exec(paperCode);
-  return m ? Number(m[1]) : 1;
-}
+// Re-exported so existing importers keep working; the definitions live in the domain layer.
+export { PAPER2_ASSESSES_ALL, paperNumberOf };
 
 export class ValidationError extends Error {
   constructor(message: string) {
@@ -308,25 +299,14 @@ export async function recomputeMastery(db: D1Database, statementIds: number[]): 
   // Same interval derivation as the scheduler (its ORDERING CONTRACT): only the papers that
   // actually ASSESS this statement, resolved through assessingPapers, never every paper in
   // the table (a Physics statement must not decay against a Computer Science date).
-  const { results: examRows } = await db
-    .prepare("SELECT subject, paper_code, date, verified FROM exam_paper")
-    .all<{ subject: string; paper_code: string; date: string; verified: number }>();
-  const allPapers = examRows.map((e) => ({
-    subject: e.subject,
-    paper: { paperNumber: paperNumberOf(e.paper_code), date: new Date(e.date), verified: e.verified === 1 } as PaperDate,
-  }));
+  const exams = await loadExamPapers(db);
   const intervalFor = async (statementId: number): Promise<(at: Date) => number> => {
     const st = await db
       .prepare("SELECT subject, assessed_on_paper_1 AS p1 FROM spec_statement WHERE id = ?")
       .bind(statementId)
       .first<{ subject: string; p1: number }>();
-    const papers = st
-      ? assessingPapers(
-          { assessedOnPaper1: st.p1 === 1, paper2AssessesAll: PAPER2_ASSESSES_ALL.has(st.subject) },
-          allPapers.filter((x) => x.subject === st.subject).map((x) => x.paper),
-        )
-      : [];
-    return (at) => intervalDays(daysToExamFor(papers, at));
+    const papers = st ? papersFor({ subject: st.subject, assessedOnPaper1: st.p1 === 1 }, exams) : [];
+    return (at) => decayIntervalAt(papers, at);
   };
   for (const statementId of new Set(statementIds)) {
     const intervalAt = await intervalFor(statementId);

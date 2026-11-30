@@ -1,0 +1,170 @@
+// Read models behind GET /api/today and GET /api/coverage.
+//
+// Two rules hold for every read here:
+//  1. AI drafts (origin 'ai_pending') affect nothing. Mastery is only ever written by the
+//     fold, which ignores drafts, so mastery reads are clean by construction; the one place
+//     this module reads attempt rows directly (error clusters) filters them explicitly.
+//  2. Decay is applied AS OF NOW on read, with the same per-statement interval the fold and
+//     the nightly job use (domain/papers.ts), so the API is right even before the cron runs.
+
+import { applyDecay, type MasteryRow, type MasteryState } from "../domain/mastery";
+import { decayIntervalAt, papersFor } from "../domain/papers";
+import { buildQueue, type PaperDate, type QueueItem, type ScoredInput } from "../domain/scheduler";
+import { listMastery, unseenRow } from "./mastery";
+import { loadExamPapers } from "./papers";
+
+const MS_PER_DAY = 86_400_000;
+
+// ---- Planned trajectory (tunable) ----
+//
+// Coverage is progress against a PLAN, not against zero. Every statement needing two timed
+// correct attempts is very likely unreachable before the exams, and a bar that visibly fails
+// to fill would cost her trust in the tool. The plan is a first pass over every statement
+// (state no longer `unseen`), rising linearly from PLAN_START to the plan's end. Securing
+// statements (correct / retained) is reported alongside, with no target.
+
+export const PLAN_START = new Date("2026-11-30T00:00:00.000Z");
+/** Plan length when no VERIFIED exam date exists to anchor the end (~ end of April 2027). */
+export const PLAN_DEFAULT_DAYS = 150;
+/** The first pass finishes this long before the last verified paper. */
+export const PLAN_END_BUFFER_DAYS = 14;
+/** Daily time budget when the caller gives none. */
+export const DEFAULT_CAPACITY_MINUTES = 60;
+
+type StatementState = {
+  id: number;
+  subject: string;
+  code: string;
+  text: string;
+  topicPath: string;
+  row: MasteryRow; // decayed as of `now`
+  papers: PaperDate[];
+};
+
+async function loadStatementStates(db: D1Database, now: Date): Promise<StatementState[]> {
+  const { results: stmts } = await db
+    .prepare("SELECT id, subject, code, text, topic_path, assessed_on_paper_1 AS p1 FROM spec_statement WHERE active = 1 ORDER BY id")
+    .all<{ id: number; subject: string; code: string; text: string; topic_path: string; p1: number }>();
+  const mastery = new Map((await listMastery(db)).map((r) => [r.statementId, r]));
+  const exams = await loadExamPapers(db);
+  return stmts.map((s) => {
+    const papers = papersFor({ subject: s.subject, assessedOnPaper1: s.p1 === 1 }, exams);
+    const stored = mastery.get(s.id) ?? unseenRow(s.id);
+    return {
+      id: s.id,
+      subject: s.subject,
+      code: s.code,
+      text: s.text,
+      topicPath: s.topic_path,
+      row: applyDecay(stored, now, decayIntervalAt(papers, now)),
+      papers,
+    };
+  });
+}
+
+/** Recent error-category keys per statement, newest first, at most `limit` each. One query. */
+async function recentErrorsByStatement(db: D1Database, limit = 10): Promise<Map<number, string[]>> {
+  const { results } = await db
+    .prepare(
+      `SELECT statement_id, key FROM (
+         SELECT ml.statement_id AS statement_id, ec.key AS key,
+                ROW_NUMBER() OVER (PARTITION BY ml.statement_id ORDER BY qa.date DESC, ml.id DESC) AS rn
+           FROM mark_loss ml
+           JOIN question_attempt qa ON qa.id = ml.question_attempt_id
+           JOIN error_category ec ON ec.id = ml.error_category_id
+          WHERE ml.statement_id IS NOT NULL AND qa.origin <> 'ai_pending'
+       ) WHERE rn <= ? ORDER BY statement_id, rn`,
+    )
+    .bind(limit)
+    .all<{ statement_id: number; key: string }>();
+  const out = new Map<number, string[]>();
+  for (const r of results) {
+    const list = out.get(r.statement_id) ?? [];
+    list.push(r.key);
+    out.set(r.statement_id, list);
+  }
+  return out;
+}
+
+// ---- /api/today ----
+
+export type TodayItem = QueueItem & { subject: string; code: string; text: string; topicPath: string };
+export type Today = { generatedAt: string; capacityMinutes: number; items: TodayItem[] };
+
+export async function computeToday(db: D1Database, now: Date, capacityMinutes: number): Promise<Today> {
+  const states = await loadStatementStates(db, now);
+  const errors = await recentErrorsByStatement(db);
+  const inputs: ScoredInput[] = states.map((s) => ({
+    statementId: s.id,
+    state: s.row.state,
+    lastCorrectAt: s.row.lastCorrectAt,
+    lastTimedCorrectAt: s.row.lastTimedCorrectAt,
+    recentErrors: errors.get(s.id) ?? [],
+    papers: s.papers,
+  }));
+  const byId = new Map(states.map((s) => [s.id, s]));
+  const items = buildQueue(inputs, capacityMinutes, now).map((q): TodayItem => {
+    const s = byId.get(q.statementId)!;
+    // Spread: every QueueItem field (notably datesUnverified) passes through untouched.
+    return { ...q, subject: s.subject, code: s.code, text: s.text, topicPath: s.topicPath };
+  });
+  return { generatedAt: now.toISOString(), capacityMinutes, items };
+}
+
+// ---- /api/coverage ----
+
+export type SubjectCoverage = {
+  statements: number;
+  unseen: number;
+  attempted: number;
+  correct: number;
+  retained: number;
+  decayed: number;
+  /** Statements past `unseen`: the measure the trajectory is set against. */
+  started: number;
+  /** Planned number started by now, and whether she has reached it. */
+  targetByNow: number;
+  onTrack: boolean;
+  planEnd: string;
+  /** `default` when no verified exam date exists to anchor the plan. */
+  planEndSource: "verified_exam_date" | "default";
+  /** True when any of this subject's exam dates is unverified. Surface it. */
+  datesUnverified: boolean;
+};
+
+export async function computeCoverage(db: D1Database, now: Date): Promise<Record<string, SubjectCoverage>> {
+  const states = await loadStatementStates(db, now);
+  const exams = await loadExamPapers(db);
+  const out: Record<string, SubjectCoverage> = {};
+  for (const subject of [...new Set(states.map((s) => s.subject))].sort()) {
+    const mine = states.filter((s) => s.subject === subject);
+    const count = (st: MasteryState) => mine.filter((s) => s.row.state === st).length;
+    const started = mine.filter((s) => s.row.state !== "unseen").length;
+
+    const verified = exams.filter((e) => e.subject === subject && e.verified);
+    const lastVerified = verified.length ? Math.max(...verified.map((e) => e.date.getTime())) : null;
+    const planEnd =
+      lastVerified === null
+        ? PLAN_START.getTime() + PLAN_DEFAULT_DAYS * MS_PER_DAY
+        : lastVerified - PLAN_END_BUFFER_DAYS * MS_PER_DAY;
+    const span = planEnd - PLAN_START.getTime();
+    const fraction = span > 0 ? Math.min(1, Math.max(0, (now.getTime() - PLAN_START.getTime()) / span)) : 1;
+    const targetByNow = Math.round(mine.length * fraction);
+
+    out[subject] = {
+      statements: mine.length,
+      unseen: count("unseen"),
+      attempted: count("attempted"),
+      correct: count("correct"),
+      retained: count("retained"),
+      decayed: count("decayed"),
+      started,
+      targetByNow,
+      onTrack: started >= targetByNow,
+      planEnd: new Date(planEnd).toISOString(),
+      planEndSource: lastVerified === null ? "default" : "verified_exam_date",
+      datesUnverified: exams.some((e) => e.subject === subject && !e.verified),
+    };
+  }
+  return out;
+}
