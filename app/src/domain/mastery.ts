@@ -16,6 +16,8 @@ export type MasteryRow = {
   lastCorrectAt: string | null;
   /** ISO timestamp anchoring the retention gap; only closed_timed correct attempts set it. */
   lastTimedCorrectAt: string | null;
+  /** Latest closed-book attempt applied by nextState. Never written by applyDecay. */
+  lastAttemptAt: string | null;
   updatedAt: string;
 };
 
@@ -61,15 +63,26 @@ export function nextState(current: MasteryRow, attempt: Attempt, retainGapDays: 
     // never be banked toward `retained` later.
     const state: MasteryState =
       current.state === "decayed" ? "decayed" : "attempted"; // unseen/attempted/correct/retained -> attempted
-    return { ...current, state, lastTimedCorrectAt: null, updatedAt: atIso };
+    return {
+      ...current,
+      state,
+      lastTimedCorrectAt: null,
+      lastAttemptAt: laterIso(current.lastAttemptAt, atIso),
+      updatedAt: laterIso(current.updatedAt, atIso),
+    };
   }
 
   const timed = attempt.conditions === "closed_timed";
   const lastCorrectAt = laterIso(current.lastCorrectAt, atIso);
   const updatedAt = laterIso(current.updatedAt, atIso);
-  // A correct attempt dated at or before the row's last update establishes NO timed
-  // evidence: we cannot tell a genuine late log from evidence predating a failure.
-  const late = !(attempt.at.getTime() > Date.parse(current.updatedAt));
+  const lastAttemptAt = laterIso(current.lastAttemptAt, atIso);
+  // A correct attempt dated at or before the last recorded ATTEMPT establishes NO timed
+  // evidence: we cannot tell a genuine late log from evidence predating a failure. This
+  // compares against lastAttemptAt, never updatedAt: decay stamps updatedAt, and a paper
+  // sat before a decay run but uploaded after it is the normal path, not a late log.
+  const late =
+    current.lastAttemptAt !== null &&
+    !(attempt.at.getTime() > Date.parse(current.lastAttemptAt));
 
   if (current.state === "retained") {
     // Passing never demotes. Only a timed pass refreshes the evidence that certified it.
@@ -77,7 +90,8 @@ export function nextState(current: MasteryRow, attempt: Attempt, retainGapDays: 
       ...current,
       lastCorrectAt,
       lastTimedCorrectAt: timed ? laterIso(current.lastTimedCorrectAt, atIso) : current.lastTimedCorrectAt,
-      updatedAt: atIso,
+      lastAttemptAt,
+      updatedAt,
     };
   }
 
@@ -91,6 +105,7 @@ export function nextState(current: MasteryRow, attempt: Attempt, retainGapDays: 
       state: "correct",
       lastCorrectAt,
       lastTimedCorrectAt: current.state === "correct" ? current.lastTimedCorrectAt : null,
+      lastAttemptAt,
       updatedAt,
     };
   }
@@ -99,7 +114,7 @@ export function nextState(current: MasteryRow, attempt: Attempt, retainGapDays: 
   // correct at least the gap earlier. NaN (null/garbage anchor) fails the comparison.
   const elapsed = daysBetween(current.lastTimedCorrectAt, attempt.at);
   if (current.state === "correct" && elapsed >= retainGapDays) {
-    return { ...current, state: "retained", lastCorrectAt, lastTimedCorrectAt: atIso, updatedAt: atIso };
+    return { ...current, state: "retained", lastCorrectAt, lastTimedCorrectAt: atIso, lastAttemptAt, updatedAt };
   }
 
   // Inside the gap the ORIGINAL anchor is kept; otherwise frequent practice would keep

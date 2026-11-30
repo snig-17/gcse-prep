@@ -18,6 +18,7 @@ function row(state: MasteryState, over: Partial<MasteryRow> = {}): MasteryRow {
     state,
     lastCorrectAt: null,
     lastTimedCorrectAt: null,
+    lastAttemptAt: null,
     updatedAt: daysAgo(100),
     ...over,
   };
@@ -186,7 +187,7 @@ describe("nextState: the retained gate", () => {
   });
 
   it("an attempt dated before the anchor (late-logged paper) cannot promote", () => {
-    const r = row("correct", { lastTimedCorrectAt: daysAgo(1), updatedAt: daysAgo(1) });
+    const r = row("correct", { lastTimedCorrectAt: daysAgo(1), lastAttemptAt: daysAgo(1) });
     const out = nextState(r, att({ conditions: "closed_timed", correct: true, at: new Date(now.getTime() - 20 * DAY) }), 7);
     expect(out.state).toBe("correct");
     expect(out.lastTimedCorrectAt).toBe(daysAgo(1));
@@ -304,17 +305,67 @@ describe("nextState: expired or pre-failure timed evidence cannot be laundered",
     expect(r.lastTimedCorrectAt).toBe(D(8).toISOString());
   });
 
-  it("a timed pass dated at exactly the row's updatedAt counts as late and records no anchor", () => {
-    const r = row("attempted", { updatedAt: now.toISOString() });
+  it("a timed pass dated at exactly the row's lastAttemptAt counts as late and records no anchor", () => {
+    const r = row("attempted", { lastAttemptAt: now.toISOString() });
     const out = nextState(r, timedAt(0), 7);
     expect(out.state).toBe("correct");
     expect(out.lastTimedCorrectAt).toBeNull();
   });
 
   it("a late-logged timed pass cannot promote correct to retained", () => {
-    const r = row("correct", { lastTimedCorrectAt: daysAgo(30), updatedAt: daysAgo(1) });
+    const r = row("correct", { lastTimedCorrectAt: daysAgo(30), lastAttemptAt: daysAgo(1) });
     expect(nextState(r, att({ conditions: "closed_timed", correct: true, at: new Date(now.getTime() - 2 * DAY) }), 7).state)
       .toBe("correct");
+  });
+});
+
+describe("lastAttemptAt versus decay (paper sat before a decay run, uploaded after)", () => {
+  const D = (n: number) => new Date(now.getTime() + n * DAY);
+
+  it("REGRESSION: a timed correct dated before a decay run but after the last real attempt DOES establish timed evidence", () => {
+    // Day 0 timed pass; Saturday (day 20) she sits a timed paper; Sunday (day 21) decay runs
+    // and stamps updatedAt; Monday (day 22) she uploads the Saturday paper.
+    let r = nextState(row("unseen"), att({ conditions: "closed_timed", correct: true, at: D(0) }), 7);
+    r = nextState(r, att({ conditions: "closed_untimed", correct: false, at: D(1) }), 7);
+    r = nextState(r, att({ conditions: "closed_untimed", correct: true, at: D(2) }), 7);
+    const decayed = applyDecay(r, D(21), 14);
+    expect(decayed.state).toBe("decayed");
+    expect(decayed.updatedAt).toBe(D(21).toISOString());
+    const out = nextState(decayed, att({ conditions: "closed_timed", correct: true, at: D(20) }), 7);
+    expect(out.state).toBe("correct");
+    expect(out.lastTimedCorrectAt).toBe(D(20).toISOString());
+    // ...and a second timed pass a gap later promotes.
+    expect(nextState(out, att({ conditions: "closed_timed", correct: true, at: D(27) }), 7).state).toBe("retained");
+  });
+
+  it("a timed correct dated before the last recorded FAILURE still establishes none", () => {
+    let r = nextState(row("unseen"), att({ conditions: "closed_timed", correct: true, at: D(0) }), 7);
+    r = nextState(r, att({ conditions: "closed_timed", correct: false, at: D(5) }), 7);
+    expect(r.lastAttemptAt).toBe(D(5).toISOString());
+    r = nextState(r, att({ conditions: "closed_untimed", correct: true, at: D(6) }), 7);
+    r = applyDecay(r, D(30), 60); // decay run in between must not matter
+    r = nextState(r, att({ conditions: "closed_timed", correct: true, at: D(3) }), 7);
+    expect(r.lastTimedCorrectAt).toBeNull();
+    expect(nextState(r, att({ conditions: "closed_timed", correct: true, at: D(40) }), 7).state).toBe("correct");
+  });
+
+  it("nextState records lastAttemptAt for closed attempts, never moving it backwards; timed/open leave it alone", () => {
+    let r = nextState(row("unseen"), att({ conditions: "closed_untimed", correct: true, at: D(5) }), 7);
+    expect(r.lastAttemptAt).toBe(D(5).toISOString());
+    r = nextState(r, att({ conditions: "closed_untimed", correct: true, at: D(2) }), 7);
+    expect(r.lastAttemptAt).toBe(D(5).toISOString());
+    expect(nextState(r, att({ conditions: "open", correct: true, at: D(9) }), 7).lastAttemptAt).toBe(D(5).toISOString());
+  });
+
+  it("applyDecay never writes lastAttemptAt", () => {
+    for (const s of ["correct", "retained"] as const) {
+      const r = row(s, { lastCorrectAt: daysAgo(40), lastTimedCorrectAt: daysAgo(40), lastAttemptAt: daysAgo(40) });
+      const out = applyDecay(r, now, 14);
+      expect(out.state).toBe("decayed");
+      expect(out.lastAttemptAt).toBe(daysAgo(40));
+      expect(out.updatedAt).toBe(now.toISOString());
+    }
+    expect(applyDecay(row("correct", { lastCorrectAt: daysAgo(40) }), now, 14).lastAttemptAt).toBeNull();
   });
 });
 
