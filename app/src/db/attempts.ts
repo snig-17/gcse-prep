@@ -1,0 +1,327 @@
+// Attempt recording and the confirmation queue.
+//
+// THE RULE: the model never commits, it only drafts; the student confirms. An `ai_pending`
+// attempt is recorded but affects NOTHING - not mastery, not coverage, not the queue -
+// until confirmAttempt flips it. There is no setting that disables this, and no code path
+// here accepts `ai_confirmed` as an input origin.
+//
+// Mechanism: mastery is only ever changed by recomputeMastery, which folds in attempt
+// evidence whose attempt is origin <> 'ai_pending' and which has not been applied yet.
+// confirmAttempt therefore MUST flip origin first and recompute second.
+
+import {
+  DEFAULT_RETAIN_GAP_DAYS,
+  applyDecay,
+  nextState,
+  type Conditions,
+  type MasteryRow,
+} from "../domain/mastery";
+import { MASTERY_COLUMNS, fromDb, getMastery, saveMasteryStatement } from "./mastery";
+
+export type QuestionType = "short" | "calculation" | "extended_levels";
+export type RecordableOrigin = "manual" | "ai_pending";
+
+export type MarkLossInput = { statementId: number; errorCategory: string };
+export type StatementResult = { statementId: number; correct: boolean };
+
+export type AttemptInput = {
+  paperId: number;
+  questionNumber: string;
+  /** Full ISO-8601 with time-of-day AND a timezone designator. Date-only is rejected. */
+  at: string;
+  conditions: Conditions;
+  marksAvailable: number;
+  marksAwarded: number;
+  questionType: QuestionType;
+  /** Never `ai_confirmed`: only confirmAttempt can produce that. */
+  origin: RecordableOrigin;
+  /** Statements the attempt bears on. Any statement also named in `losses` is forced to incorrect. */
+  statements?: StatementResult[];
+  /** One entry per lost mark (a 4-marker scoring 1 has up to 3). `errorCategory` is error_category.key. */
+  losses?: MarkLossInput[];
+};
+
+export type PendingAttempt = {
+  id: number;
+  paperId: number;
+  questionNumber: string;
+  at: string;
+  conditions: Conditions;
+  marksAvailable: number;
+  marksAwarded: number;
+  questionType: QuestionType;
+  statements: StatementResult[];
+  losses: MarkLossInput[];
+};
+
+export class ValidationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ValidationError";
+  }
+}
+
+const CONDITIONS = ["closed_timed", "closed_untimed", "timed", "open"];
+const QUESTION_TYPES = ["short", "calculation", "extended_levels"];
+// Time-of-day AND zone are mandatory. Date-only collapses a whole day to one instant and an
+// offsetless string is parsed in whatever zone the runtime happens to have.
+const FULL_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
+
+function validate(input: AttemptInput): AttemptInput {
+  const bad = (m: string): never => {
+    throw new ValidationError(m);
+  };
+  if (!Number.isInteger(input.paperId)) bad("paperId must be an integer");
+  if (typeof input.questionNumber !== "string" || input.questionNumber === "") bad("questionNumber required");
+  if (typeof input.at !== "string" || !FULL_ISO.test(input.at) || Number.isNaN(Date.parse(input.at))) {
+    bad("at must be a full ISO timestamp with time of day and timezone, e.g. 2027-03-01T09:30:00Z");
+  }
+  if (!CONDITIONS.includes(input.conditions)) bad("invalid conditions");
+  if (!QUESTION_TYPES.includes(input.questionType)) bad("invalid questionType");
+  if (input.origin !== "manual" && input.origin !== "ai_pending") bad("origin must be manual or ai_pending");
+  const { marksAvailable: a, marksAwarded: w } = input;
+  if (!Number.isInteger(a) || !Number.isInteger(w) || a < 0 || w < 0 || w > a) bad("marks out of range");
+  const losses = input.losses ?? [];
+  if (losses.length > a - w) bad("more mark_loss entries than marks lost");
+  for (const l of losses) {
+    if (!Number.isInteger(l.statementId) || typeof l.errorCategory !== "string") bad("invalid loss");
+  }
+  for (const s of input.statements ?? []) {
+    if (!Number.isInteger(s.statementId) || typeof s.correct !== "boolean") bad("invalid statement result");
+  }
+  return { ...input, at: new Date(input.at).toISOString() };
+}
+
+/** Merge explicit statement results with loss statements. A lost mark on a statement means it was NOT answered correctly: incorrect wins. */
+function mergedStatements(input: AttemptInput): StatementResult[] {
+  const m = new Map<number, boolean>();
+  for (const s of input.statements ?? []) m.set(s.statementId, (m.get(s.statementId) ?? true) && s.correct);
+  for (const l of input.losses ?? []) m.set(l.statementId, false);
+  return [...m].map(([statementId, correct]) => ({ statementId, correct }));
+}
+
+async function resolveQuestion(db: D1Database, input: AttemptInput): Promise<number> {
+  const paper = await db.prepare("SELECT id FROM paper WHERE id = ?").bind(input.paperId).first();
+  if (!paper) throw new ValidationError(`unknown paper ${input.paperId}`);
+  const q = await db
+    .prepare("SELECT id FROM question WHERE paper_id = ? AND number = ?")
+    .bind(input.paperId, input.questionNumber)
+    .first<{ id: number }>();
+  if (q) return q.id;
+  const ins = await db
+    .prepare("INSERT INTO question (paper_id, number, max_marks) VALUES (?, ?, ?)")
+    .bind(input.paperId, input.questionNumber, input.marksAvailable)
+    .run();
+  return ins.meta.last_row_id;
+}
+
+async function childStatements(db: D1Database, attemptId: number, input: AttemptInput): Promise<D1PreparedStatement[]> {
+  const out: D1PreparedStatement[] = [];
+  for (const s of mergedStatements(input)) {
+    out.push(
+      db
+        .prepare("INSERT INTO attempt_statement (question_attempt_id, statement_id, correct, applied) VALUES (?, ?, ?, 0)")
+        .bind(attemptId, s.statementId, s.correct ? 1 : 0),
+    );
+  }
+  for (const l of input.losses ?? []) {
+    const cat = await db.prepare("SELECT id FROM error_category WHERE key = ?").bind(l.errorCategory).first<{ id: number }>();
+    if (!cat) throw new ValidationError(`unknown error category ${l.errorCategory}`);
+    out.push(
+      db
+        .prepare("INSERT INTO mark_loss (question_attempt_id, statement_id, error_category_id) VALUES (?, ?, ?)")
+        .bind(attemptId, l.statementId, cat.id),
+    );
+  }
+  return out;
+}
+
+export async function recordAttempt(db: D1Database, raw: AttemptInput): Promise<number> {
+  const input = validate(raw);
+  const questionId = await resolveQuestion(db, input);
+  // Resolve everything fallible BEFORE the parent insert so a bad category leaves nothing behind.
+  const ins = await db
+    .prepare(
+      `INSERT INTO question_attempt (question_id, date, conditions, marks_available, marks_awarded, question_type, origin)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .bind(questionId, input.at, input.conditions, input.marksAvailable, input.marksAwarded, input.questionType, input.origin)
+    .run();
+  const id = ins.meta.last_row_id;
+  try {
+    const kids = await childStatements(db, id, input);
+    if (kids.length) await db.batch(kids);
+  } catch (e) {
+    await db.batch([
+      db.prepare("DELETE FROM mark_loss WHERE question_attempt_id = ?").bind(id),
+      db.prepare("DELETE FROM attempt_statement WHERE question_attempt_id = ?").bind(id),
+      db.prepare("DELETE FROM question_attempt WHERE id = ?").bind(id),
+    ]);
+    throw e;
+  }
+  // A pending draft stops here: it is recorded and affects nothing.
+  if (input.origin === "manual") {
+    await recomputeMastery(db, mergedStatements(input).map((s) => s.statementId));
+  }
+  return id;
+}
+
+async function loadAttempt(db: D1Database, id: number): Promise<(PendingAttempt & { origin: string }) | null> {
+  const a = await db
+    .prepare(
+      `SELECT qa.id, qa.date, qa.conditions, qa.marks_available, qa.marks_awarded, qa.question_type, qa.origin,
+              q.paper_id, q.number
+         FROM question_attempt qa JOIN question q ON q.id = qa.question_id WHERE qa.id = ?`,
+    )
+    .bind(id)
+    .first<Record<string, any>>();
+  if (!a) return null;
+  const st = await db
+    .prepare("SELECT statement_id, correct FROM attempt_statement WHERE question_attempt_id = ? ORDER BY statement_id")
+    .bind(id)
+    .all<{ statement_id: number; correct: number }>();
+  const ls = await db
+    .prepare(
+      `SELECT ml.statement_id, ec.key FROM mark_loss ml JOIN error_category ec ON ec.id = ml.error_category_id
+        WHERE ml.question_attempt_id = ? ORDER BY ml.id`,
+    )
+    .bind(id)
+    .all<{ statement_id: number; key: string }>();
+  return {
+    id: a.id,
+    origin: a.origin,
+    paperId: a.paper_id,
+    questionNumber: a.number,
+    at: a.date,
+    conditions: a.conditions,
+    marksAvailable: a.marks_available,
+    marksAwarded: a.marks_awarded,
+    questionType: a.question_type,
+    statements: st.results.map((r) => ({ statementId: r.statement_id, correct: r.correct === 1 })),
+    losses: ls.results.map((r) => ({ statementId: r.statement_id, errorCategory: r.key })),
+  };
+}
+
+/** The confirmation queue: AI drafts awaiting the student. Pending rows only, oldest first. */
+export async function listPending(db: D1Database): Promise<PendingAttempt[]> {
+  const { results } = await db
+    .prepare("SELECT id FROM question_attempt WHERE origin = 'ai_pending' ORDER BY id")
+    .all<{ id: number }>();
+  const out: PendingAttempt[] = [];
+  for (const r of results) {
+    const a = await loadAttempt(db, r.id);
+    if (a) {
+      const { origin: _o, ...rest } = a;
+      out.push(rest);
+    }
+  }
+  return out;
+}
+
+/**
+ * The student's act of confirming. Optional edits are applied to the draft first (the
+ * student may correct the model), then origin is flipped ai_pending -> ai_confirmed, and
+ * ONLY THEN is mastery recomputed. Reversing the last two would apply nothing, because
+ * recomputeMastery ignores pending rows.
+ */
+export async function confirmAttempt(db: D1Database, id: number, edits: Partial<AttemptInput> = {}): Promise<void> {
+  if ("origin" in edits && edits.origin !== undefined) throw new ValidationError("origin cannot be edited");
+  const cur = await loadAttempt(db, id);
+  if (!cur || cur.origin !== "ai_pending") throw new ValidationError(`attempt ${id} is not a pending draft`);
+
+  const { id: _id, origin: _origin, ...base } = cur;
+  const merged = validate({ ...base, ...edits, origin: "ai_pending" });
+  const questionId = await resolveQuestion(db, merged);
+  const kids = await childStatements(db, id, merged);
+
+  const [, , , flip] = await db.batch([
+    db.prepare("DELETE FROM mark_loss WHERE question_attempt_id = ?").bind(id),
+    db.prepare("DELETE FROM attempt_statement WHERE question_attempt_id = ?").bind(id),
+    db
+      .prepare(
+        `UPDATE question_attempt SET question_id = ?, date = ?, conditions = ?, marks_available = ?,
+                marks_awarded = ?, question_type = ? WHERE id = ? AND origin = 'ai_pending'`,
+      )
+      .bind(questionId, merged.at, merged.conditions, merged.marksAvailable, merged.marksAwarded, merged.questionType, id),
+    db.prepare("UPDATE question_attempt SET origin = 'ai_confirmed' WHERE id = ? AND origin = 'ai_pending'").bind(id),
+    ...kids,
+  ]);
+  if (flip.meta.changes !== 1) throw new ValidationError(`attempt ${id} is not a pending draft`);
+
+  await recomputeMastery(db, mergedStatements(merged).map((s) => s.statementId));
+}
+
+/**
+ * Fold not-yet-applied evidence from NON-PENDING attempts into mastery, in the order the
+ * attempts were logged (id order - the order nextState's lateness rules are defined over).
+ * Incremental rather than a replay from scratch: a replay would skip decay events that
+ * happened between attempts and could certify `retained` where the live history had decayed.
+ * Idempotent: applied evidence is marked and never folded twice.
+ */
+export async function recomputeMastery(db: D1Database, statementIds: number[]): Promise<void> {
+  for (const statementId of new Set(statementIds)) {
+    const { results } = await db
+      .prepare(
+        `SELECT s.question_attempt_id AS attempt_id, s.correct, qa.date, qa.conditions
+           FROM attempt_statement s JOIN question_attempt qa ON qa.id = s.question_attempt_id
+          WHERE s.statement_id = ? AND s.applied = 0 AND qa.origin <> 'ai_pending'
+          ORDER BY qa.id`,
+      )
+      .bind(statementId)
+      .all<{ attempt_id: number; correct: number; date: string; conditions: Conditions }>();
+    if (results.length === 0) continue;
+
+    let row = await getMastery(db, statementId);
+    for (const r of results) {
+      row = nextState(row, { conditions: r.conditions, correct: r.correct === 1, at: new Date(r.date) }, DEFAULT_RETAIN_GAP_DAYS);
+    }
+    await db.batch([
+      saveMasteryStatement(db, row),
+      ...results.map((r) =>
+        db.prepare("UPDATE attempt_statement SET applied = 1 WHERE question_attempt_id = ? AND statement_id = ?").bind(r.attempt_id, statementId),
+      ),
+    ]);
+  }
+}
+
+/**
+ * Persist decay. Writes ONLY what applyDecay returns that can change - state and
+ * updated_at - and only for rows whose state actually moved. last_attempt_at and
+ * last_failure_at are never touched: decay is a clock event, not an attempt.
+ */
+export async function persistDecay(db: D1Database, now: Date, intervalDays: number): Promise<number> {
+  const { results } = await db
+    .prepare(`SELECT ${MASTERY_COLUMNS} FROM mastery WHERE state IN ('correct','retained')`)
+    .all<Parameters<typeof fromDb>[0]>();
+  const stmts: D1PreparedStatement[] = [];
+  for (const r of results) {
+    const before: MasteryRow = fromDb(r);
+    const after = applyDecay(before, now, intervalDays);
+    if (after.state !== before.state) {
+      stmts.push(
+        db.prepare("UPDATE mastery SET state = ?, updated_at = ? WHERE statement_id = ?").bind(after.state, after.updatedAt, after.statementId),
+      );
+    }
+  }
+  if (stmts.length) await db.batch(stmts);
+  return stmts.length;
+}
+
+/** Recent error-category keys per statement, for scheduler input. Pending drafts are excluded. */
+export async function recentErrors(db: D1Database, statementIds: number[], limit = 10): Promise<Map<number, string[]>> {
+  const out = new Map<number, string[]>();
+  for (const sid of new Set(statementIds)) {
+    const { results } = await db
+      .prepare(
+        `SELECT ec.key FROM mark_loss ml
+           JOIN question_attempt qa ON qa.id = ml.question_attempt_id
+           JOIN error_category ec ON ec.id = ml.error_category_id
+          WHERE ml.statement_id = ? AND qa.origin <> 'ai_pending'
+          ORDER BY qa.date DESC, ml.id DESC LIMIT ?`,
+      )
+      .bind(sid, limit)
+      .all<{ key: string }>();
+    out.set(sid, results.map((r) => r.key));
+  }
+  return out;
+}

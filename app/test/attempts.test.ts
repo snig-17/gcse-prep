@@ -1,0 +1,291 @@
+import { env, exports } from "cloudflare:workers";
+import { beforeEach, describe, expect, it } from "vitest";
+import type { MasteryRow } from "../src/domain/mastery";
+import { applyDecay } from "../src/domain/mastery";
+import {
+  confirmAttempt,
+  listPending,
+  persistDecay,
+  recentErrors,
+  recomputeMastery,
+  recordAttempt,
+  type AttemptInput,
+} from "../src/db/attempts";
+import { getMastery, listMastery, saveMastery } from "../src/db/mastery";
+
+const db = env.DB;
+const D = (day: number, h = 9) => `2027-03-${String(day).padStart(2, "0")}T${String(h).padStart(2, "0")}:30:00.000Z`;
+
+beforeEach(async () => {
+  for (const t of ["mark_loss", "mark_reading", "attempt_statement", "question_attempt", "question", "paper", "mastery", "error_category", "spec_statement"]) {
+    await db.prepare(`DELETE FROM ${t}`).run();
+  }
+  await db.batch([
+    db.prepare("INSERT INTO spec_statement (id, subject, code, text, topic_path) VALUES (1,'maths','1.1','a','t'),(2,'maths','1.2','b','t'),(3,'maths','1.3','c','t')"),
+    db.prepare("INSERT INTO paper (id, subject, series, paper_code) VALUES (1,'maths','2027-03','P1')"),
+    db.prepare("INSERT INTO error_category (key, label, subject_family) VALUES ('sig_figs','s','maths'),('missing_unit','m','maths'),('command_word_ignored','c','maths')"),
+  ]);
+});
+
+let qn = 0;
+const base = (o: Partial<AttemptInput>): AttemptInput => ({
+  paperId: 1, questionNumber: `q${++qn}`, at: D(1), conditions: "closed_timed", marksAvailable: 2, marksAwarded: 2,
+  questionType: "short", origin: "manual", ...o,
+});
+const manual = (o: Partial<AttemptInput> & { statementId?: number; correct?: boolean } = {}): AttemptInput => {
+  const { statementId, correct, ...rest } = o;
+  return base({ origin: "manual", ...(statementId ? { statements: [{ statementId, correct: correct ?? true }] } : {}), ...rest });
+};
+const aiDraft = (o: Partial<AttemptInput> & { statementId?: number; correct?: boolean } = {}): AttemptInput =>
+  manual({ ...o, origin: "ai_pending" });
+const masteryOf = async (id: number) => (await getMastery(db, id)).state;
+const countLosses = async (attemptId: number) =>
+  (await db.prepare("SELECT COUNT(*) AS n FROM mark_loss WHERE question_attempt_id = ?").bind(attemptId).first<{ n: number }>())!.n;
+
+describe("the confirmation gate", () => {
+  it("does not let a pending AI attempt touch mastery", async () => {
+    await recordAttempt(db, aiDraft({ statementId: 1, correct: true }));
+    expect(await masteryOf(1)).toBe("unseen");
+  });
+
+  it("applies mastery only once the student confirms", async () => {
+    const id = await recordAttempt(db, aiDraft({ statementId: 1, correct: true, conditions: "closed_timed" }));
+    expect(await masteryOf(1)).toBe("unseen");
+    await confirmAttempt(db, id);
+    expect(await masteryOf(1)).toBe("correct");
+  });
+
+  it("excludes pending rows from every mastery read", async () => {
+    await recordAttempt(db, aiDraft({ statementId: 1, correct: true }));
+    const { results } = await db.prepare("SELECT COUNT(*) AS n FROM mastery WHERE state <> 'unseen'").all<{ n: number }>();
+    expect(results[0].n).toBe(0);
+    expect((await db.prepare("SELECT COUNT(*) AS n FROM mastery").first<{ n: number }>())!.n).toBe(0);
+    expect(await listMastery(db)).toEqual([]);
+  });
+
+  it("recomputeMastery itself ignores pending rows (the guard is in the read, not only the caller)", async () => {
+    await recordAttempt(db, aiDraft({ statementId: 1, correct: true }));
+    await recordAttempt(db, aiDraft({ statementId: 1, correct: false }));
+    await recomputeMastery(db, [1]);
+    expect(await listMastery(db)).toEqual([]);
+    expect((await db.prepare("SELECT COUNT(*) AS n FROM attempt_statement WHERE applied = 1").first<{ n: number }>())!.n).toBe(0);
+  });
+
+  it("a pending failure does not demote an existing mastery state either", async () => {
+    await recordAttempt(db, manual({ statementId: 1, correct: true, at: D(1) }));
+    expect(await masteryOf(1)).toBe("correct");
+    await recordAttempt(db, aiDraft({ statementId: 1, correct: false, at: D(2) }));
+    const row = await getMastery(db, 1);
+    expect(row.state).toBe("correct");
+    expect(row.lastFailureAt).toBeNull();
+  });
+
+  it("pending rows are excluded from scheduler error input", async () => {
+    await recordAttempt(db, aiDraft({ marksAvailable: 3, marksAwarded: 0, losses: [{ statementId: 1, errorCategory: "sig_figs" }] }));
+    expect((await recentErrors(db, [1])).get(1)).toEqual([]);
+    const id = await recordAttempt(db, aiDraft({ marksAvailable: 3, marksAwarded: 0, losses: [{ statementId: 1, errorCategory: "sig_figs" }] }));
+    await confirmAttempt(db, id);
+    expect((await recentErrors(db, [1])).get(1)).toEqual(["sig_figs"]);
+  });
+
+  it("confirm flips origin before recomputing: the row is ai_confirmed and applied exactly once", async () => {
+    const id = await recordAttempt(db, aiDraft({ statementId: 1, correct: true }));
+    await confirmAttempt(db, id);
+    const qa = await db.prepare("SELECT origin FROM question_attempt WHERE id = ?").bind(id).first<{ origin: string }>();
+    expect(qa!.origin).toBe("ai_confirmed");
+    const before = await getMastery(db, 1);
+    await recomputeMastery(db, [1]); // idempotent
+    expect(await getMastery(db, 1)).toEqual(before);
+    await expect(confirmAttempt(db, id)).rejects.toThrow(/not a pending draft/);
+  });
+
+  it("confirming a manual (or unknown) attempt is refused", async () => {
+    const id = await recordAttempt(db, manual({ statementId: 1 }));
+    await expect(confirmAttempt(db, id)).rejects.toThrow(/not a pending draft/);
+    await expect(confirmAttempt(db, 9999)).rejects.toThrow(/not a pending draft/);
+  });
+
+  it("edits are applied on confirm, and origin cannot be edited", async () => {
+    const id = await recordAttempt(db, aiDraft({ statementId: 1, correct: true }));
+    await confirmAttempt(db, id, { statements: [{ statementId: 1, correct: false }] });
+    expect((await getMastery(db, 1)).state).toBe("attempted");
+    const id2 = await recordAttempt(db, aiDraft({ statementId: 2, correct: true }));
+    await expect(confirmAttempt(db, id2, { origin: "manual" })).rejects.toThrow(/origin/);
+    expect(await masteryOf(2)).toBe("unseen");
+  });
+
+  it("listPending returns only drafts, and a confirmed one leaves the queue", async () => {
+    await recordAttempt(db, manual({ statementId: 1 }));
+    const id = await recordAttempt(db, aiDraft({ statementId: 2, correct: false, marksAvailable: 2, marksAwarded: 1, losses: [{ statementId: 2, errorCategory: "missing_unit" }] }));
+    const p = await listPending(db);
+    expect(p.map((x) => x.id)).toEqual([id]);
+    expect(p[0].losses).toEqual([{ statementId: 2, errorCategory: "missing_unit" }]);
+    await confirmAttempt(db, id);
+    expect(await listPending(db)).toEqual([]);
+  });
+
+  it("an AI draft cannot be recorded as ai_confirmed", async () => {
+    await expect(recordAttempt(db, { ...aiDraft({ statementId: 1 }), origin: "ai_confirmed" as never })).rejects.toThrow(/origin/);
+  });
+});
+
+describe("recording", () => {
+  it("records one mark_loss row per lost mark", async () => {
+    const id = await recordAttempt(db, manual({ marksAvailable: 4, marksAwarded: 1, losses: [
+      { statementId: 1, errorCategory: "sig_figs" },
+      { statementId: 1, errorCategory: "missing_unit" },
+      { statementId: 2, errorCategory: "command_word_ignored" },
+    ] }));
+    expect(await countLosses(id)).toBe(3);
+    expect((await db.prepare("SELECT COUNT(*) AS n FROM question_attempt").first<{ n: number }>())!.n).toBe(1);
+  });
+
+  it("losses fail the statements they name, even if the caller said correct", async () => {
+    await recordAttempt(db, manual({ marksAvailable: 2, marksAwarded: 1, statements: [{ statementId: 1, correct: true }], losses: [{ statementId: 1, errorCategory: "sig_figs" }] }));
+    expect((await getMastery(db, 1)).state).toBe("attempted");
+  });
+
+  it("rejects more losses than lost marks, and unknown categories leave nothing behind", async () => {
+    await expect(recordAttempt(db, manual({ marksAvailable: 2, marksAwarded: 1, losses: [{ statementId: 1, errorCategory: "sig_figs" }, { statementId: 1, errorCategory: "sig_figs" }] }))).rejects.toThrow(/lost/);
+    await expect(recordAttempt(db, manual({ marksAvailable: 2, marksAwarded: 1, losses: [{ statementId: 1, errorCategory: "nope" }] }))).rejects.toThrow(/category/);
+    expect((await db.prepare("SELECT COUNT(*) AS n FROM question_attempt").first<{ n: number }>())!.n).toBe(0);
+    expect(await listMastery(db)).toEqual([]);
+  });
+
+  it.each(["2027-03-01", "2027-03-01T09:30:00", "yesterday", ""])("rejects a non-full-ISO timestamp %j", async (at) => {
+    await expect(recordAttempt(db, manual({ statementId: 1, at }))).rejects.toThrow(/full ISO/);
+  });
+
+  it("stores a normalised full ISO instant with time of day", async () => {
+    const id = await recordAttempt(db, manual({ statementId: 1, at: "2027-03-01T10:30:00+01:00" }));
+    const r = await db.prepare("SELECT date FROM question_attempt WHERE id = ?").bind(id).first<{ date: string }>();
+    expect(r!.date).toBe("2027-03-01T09:30:00.000Z");
+  });
+
+  it("timed/open attempts record but change nothing", async () => {
+    await recordAttempt(db, manual({ statementId: 1, conditions: "open" }));
+    await recordAttempt(db, manual({ statementId: 1, conditions: "timed" }));
+    expect(await masteryOf(1)).toBe("unseen");
+  });
+});
+
+describe("mastery persistence mapping", () => {
+  // Typed against keyof MasteryRow: if the domain row gains a field this stops compiling, and
+  // every value is distinct and non-null so a dropped column cannot hide behind a default.
+  const full = {
+    statementId: 3,
+    state: "retained",
+    lastCorrectAt: "2027-03-20T08:01:02.003Z",
+    lastTimedCorrectAt: "2027-03-19T07:11:12.013Z",
+    lastAttemptAt: "2027-03-21T06:21:22.023Z",
+    lastFailureAt: "2027-03-18T05:31:32.033Z",
+    updatedAt: "2027-03-22T04:41:42.043Z",
+  } satisfies Record<keyof MasteryRow, unknown> as MasteryRow;
+
+  it("round-trips EVERY MasteryRow field through the DB", async () => {
+    await saveMastery(db, full);
+    const back = await getMastery(db, 3);
+    expect(back).toEqual(full);
+    for (const k of Object.keys(full) as (keyof MasteryRow)[]) {
+      expect(back[k], `field ${k} was dropped`).toEqual(full[k]);
+      expect(back[k], `field ${k} came back null`).not.toBeNull();
+    }
+    expect(Object.keys(back).sort()).toEqual(Object.keys(full).sort());
+  });
+
+  it("writes last_attempt_at and last_failure_at to their own columns", async () => {
+    await saveMastery(db, full);
+    const raw = await db.prepare("SELECT last_attempt_at, last_failure_at FROM mastery WHERE statement_id = 3").first();
+    expect(raw).toEqual({ last_attempt_at: full.lastAttemptAt, last_failure_at: full.lastFailureAt });
+    // and the list read path maps them too
+    expect(await listMastery(db)).toEqual([full]);
+    // overwrite with nulls clears them (upsert writes every column)
+    await saveMastery(db, { ...full, lastAttemptAt: null, lastFailureAt: null });
+    expect(await getMastery(db, 3)).toEqual({ ...full, lastAttemptAt: null, lastFailureAt: null });
+  });
+
+  it("a failure persists lastFailureAt, so a same-instant right answer on the same statement stays voided", async () => {
+    // Paper at one instant: wrong question then right timed question, same statement.
+    await recordAttempt(db, manual({ statementId: 1, correct: true, at: D(1) })); // correct, anchor set
+    await recordAttempt(db, manual({ statementId: 1, correct: false, at: D(10) }));
+    expect((await getMastery(db, 1)).lastFailureAt).toBe(D(10));
+    await recordAttempt(db, manual({ statementId: 1, correct: true, at: D(10) }));
+    const row = await getMastery(db, 1);
+    expect(row.state).toBe("correct");
+    // voided by the persisted failure: no timed evidence from the paper she partly failed.
+    // If lastFailureAt were dropped on write, this would be D(10).
+    expect(row.lastTimedCorrectAt).toBeNull();
+  });
+
+  it("a persisted lastAttemptAt keeps a late-logged pass from moving the retention anchor", async () => {
+    await recordAttempt(db, manual({ statementId: 1, correct: true, at: D(10) }));
+    expect((await getMastery(db, 1)).lastAttemptAt).toBe(D(10));
+    await recordAttempt(db, manual({ statementId: 1, correct: true, at: D(3) })); // logged late
+    const row = await getMastery(db, 1);
+    // If lastAttemptAt were dropped on write, the late pass would replace the anchor with D(3).
+    expect(row.lastTimedCorrectAt).toBe(D(10));
+    expect(row.lastAttemptAt).toBe(D(10));
+  });
+
+  it("a full attempt flow leaves every timestamp the machine sets in the DB", async () => {
+    await recordAttempt(db, manual({ statementId: 1, correct: false, at: D(2) }));
+    await recordAttempt(db, manual({ statementId: 1, correct: true, at: D(5) }));
+    const row = await getMastery(db, 1);
+    expect(row).toMatchObject({ lastFailureAt: D(2), lastAttemptAt: D(5), lastCorrectAt: D(5), lastTimedCorrectAt: D(5), state: "correct" });
+  });
+
+  it("persistDecay writes only what applyDecay returns and never touches last_attempt_at / last_failure_at", async () => {
+    const row: MasteryRow = { ...full, state: "correct" };
+    await saveMastery(db, row);
+    const now = new Date("2027-09-01T00:00:00.000Z");
+    const expected = applyDecay(row, now, 14);
+    expect(expected.state).toBe("decayed");
+    expect(await persistDecay(db, now, 14)).toBe(1);
+    const after = await getMastery(db, 3);
+    expect(after).toEqual(expected);
+    expect(after.lastAttemptAt).toBe(full.lastAttemptAt);
+    expect(after.lastFailureAt).toBe(full.lastFailureAt);
+    expect(await persistDecay(db, now, 14)).toBe(0);
+  });
+
+  it("a delayed-logged paper after a decay run still counts as timed evidence (decay does not move lastAttemptAt)", async () => {
+    await recordAttempt(db, manual({ statementId: 1, correct: true, at: D(1) }));
+    await persistDecay(db, new Date("2027-04-30T00:00:00.000Z"), 14);
+    expect(await masteryOf(1)).toBe("decayed");
+    await recordAttempt(db, manual({ statementId: 1, correct: true, at: D(20) })); // sat before decay, logged after
+    expect((await getMastery(db, 1)).lastTimedCorrectAt).toBe(D(20));
+  });
+});
+
+describe("routes", () => {
+  const call = (path: string, init?: RequestInit) =>
+    (exports as unknown as { default: { fetch(r: Request): Promise<Response> } }).default.fetch(new Request(`http://x${path}`, init));
+  const post = (path: string, body: unknown) => call(path, { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json" } });
+
+  it("POST /api/attempts forces origin manual even if the client says otherwise", async () => {
+    for (const origin of ["ai_confirmed", "ai_pending"]) {
+      const res = await post("/api/attempts", { ...manual({ statementId: 1 }), origin });
+      expect(res.status).toBe(201);
+    }
+    const { results } = await db.prepare("SELECT DISTINCT origin FROM question_attempt").all<{ origin: string }>();
+    expect(results).toEqual([{ origin: "manual" }]);
+  });
+
+  it("rejects date-only timestamps with 400", async () => {
+    const res = await post("/api/attempts", { ...manual({ statementId: 1 }), at: "2027-03-01" });
+    expect(res.status).toBe(400);
+  });
+
+  it("GET /api/pending lists drafts; confirm flips and applies; queue empties", async () => {
+    const id = await recordAttempt(db, aiDraft({ statementId: 1, correct: true }));
+    const pending = (await (await call("/api/pending")).json()) as { id: number }[];
+    expect(pending.map((p) => p.id)).toEqual([id]);
+    expect(await masteryOf(1)).toBe("unseen");
+    const res = await post(`/api/pending/${id}/confirm`, {});
+    expect(res.status).toBe(200);
+    expect(await masteryOf(1)).toBe("correct");
+    expect(await (await call("/api/pending")).json()).toEqual([]);
+    expect((await post(`/api/pending/${id}/confirm`, {})).status).toBe(400);
+  });
+});
+

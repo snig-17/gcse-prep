@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { log } from "./routes/log";
 import { upload } from "./routes/upload";
 
 export type Bindings = {
@@ -11,5 +12,6 @@ export type Bindings = {
 const app = new Hono<{ Bindings: Bindings }>();
 
 app.route("/", upload);
+app.route("/", log);
 
 export default app;
