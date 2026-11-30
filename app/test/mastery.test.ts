@@ -19,6 +19,7 @@ function row(state: MasteryState, over: Partial<MasteryRow> = {}): MasteryRow {
     lastCorrectAt: null,
     lastTimedCorrectAt: null,
     lastAttemptAt: null,
+    lastFailureAt: null,
     updatedAt: daysAgo(100),
     ...over,
   };
@@ -312,6 +313,10 @@ describe("nextState: expired or pre-failure timed evidence cannot be laundered",
     expect(out.lastTimedCorrectAt).toBe(now.toISOString());
   });
 
+  // NOTE: this case documents the all-correct batch, but on its own it does NOT pin
+  // `attempt.at < lastAttemptAt` against `<=`: after the first iteration the row is
+  // already `correct`, so the untimed branch would keep the anchor anyway. The mixed
+  // batch in "one instant, one paper" below is the case that fails under `<=`.
   it("a whole paper: three timed correct attempts sharing one timestamp ALL establish timed evidence", () => {
     let r = row("unseen");
     for (let i = 0; i < 3; i++) {
@@ -385,6 +390,189 @@ describe("lastAttemptAt versus decay (paper sat before a decay run, uploaded aft
       expect(out.updatedAt).toBe(now.toISOString());
     }
     expect(applyDecay(row("correct", { lastCorrectAt: daysAgo(40) }), now, 14).lastAttemptAt).toBeNull();
+  });
+});
+
+describe("one instant, one paper: a wrong question voids a right one on the same statement", () => {
+  const D = (n: number) => new Date(now.getTime() + n * DAY);
+  const wrong = att({ conditions: "closed_timed", correct: false }); // at `now`
+  const right = att({ conditions: "closed_timed", correct: true }); //  at `now`
+
+  it("establishes NO timed evidence whichever order the batch happens to run in", () => {
+    // Q3 wrong and Q7 right, same statement, same timed paper, same instant. Batch order
+    // is arbitrary, so neither order may certify exam-readiness off this paper.
+    const base = row("attempted");
+    const failFirst = nextState(nextState(base, wrong, 7), right, 7);
+    const passFirst = nextState(nextState(base, right, 7), wrong, 7);
+    expect(failFirst.lastTimedCorrectAt).toBeNull();
+    expect(passFirst.lastTimedCorrectAt).toBeNull();
+  });
+
+  it("so one further timed paper a gap later cannot certify retained", () => {
+    let r = nextState(nextState(row("attempted"), wrong, 7), right, 7);
+    r = nextState(r, att({ conditions: "closed_timed", correct: true, at: D(7) }), 7);
+    expect(r.state).toBe("correct");
+    expect(r.lastTimedCorrectAt).toBe(D(7).toISOString());
+    // only the one AFTER the failure counts, so retention needs a further gap
+    expect(nextState(r, att({ conditions: "closed_timed", correct: true, at: D(14) }), 7).state)
+      .toBe("retained");
+  });
+
+  it("pins the one remaining order-dependence: `state`, which is never a readiness claim", () => {
+    // Accepted residual. Timed evidence (the thing that certifies exam-readiness) is
+    // order-independent above; the coarse state still reflects whichever attempt the batch
+    // applied last. Neither value overstates her grasp, so this is recorded, not fixed.
+    const base = row("attempted");
+    expect(nextState(nextState(base, wrong, 7), right, 7).state).toBe("correct");
+    expect(nextState(nextState(base, right, 7), wrong, 7).state).toBe("attempted");
+  });
+
+  it("a date-only timestamp collapses a day to midnight, and that fails closed too", () => {
+    // The doc comment asks callers for full ISO timestamps; nothing can enforce it, so a
+    // morning failure and an evening pass logged as bare dates must still void.
+    const dateOnly = new Date("2027-03-01");
+    let r = nextState(row("attempted"), att({ conditions: "closed_timed", correct: false, at: dateOnly }), 7);
+    r = nextState(r, att({ conditions: "closed_timed", correct: true, at: dateOnly }), 7);
+    expect(r.lastTimedCorrectAt).toBeNull();
+  });
+
+  it("records lastFailureAt on failures only, and never moves it backwards", () => {
+    let r = nextState(row("correct", { lastCorrectAt: daysAgo(1) }), att({ conditions: "closed_timed", correct: false, at: D(5) }), 7);
+    expect(r.lastFailureAt).toBe(D(5).toISOString());
+    r = nextState(r, att({ conditions: "closed_untimed", correct: false, at: D(2) }), 7);
+    expect(r.lastFailureAt).toBe(D(5).toISOString());
+    // passes, open/timed attempts and decay runs all leave it alone
+    expect(nextState(r, att({ conditions: "closed_timed", correct: true, at: D(9) }), 7).lastFailureAt).toBe(D(5).toISOString());
+    expect(nextState(r, att({ conditions: "open", correct: false, at: D(9) }), 7).lastFailureAt).toBe(D(5).toISOString());
+    expect(applyDecay(row("correct", { lastCorrectAt: daysAgo(40), lastFailureAt: daysAgo(40) }), now, 14).lastFailureAt)
+      .toBe(daysAgo(40));
+  });
+
+  it("a garbage lastFailureAt fails closed rather than waving the pass through", () => {
+    const r = row("correct", { lastCorrectAt: daysAgo(30), lastTimedCorrectAt: daysAgo(30), lastFailureAt: "not-a-date" });
+    const out = nextState(r, att({ conditions: "closed_timed", correct: true }), 7);
+    expect(out.state).toBe("correct");
+    expect(out.lastTimedCorrectAt).toBe(daysAgo(30));
+  });
+
+  it("a genuine pass after the failure is unaffected", () => {
+    let r = nextState(row("attempted"), wrong, 7);
+    r = nextState(r, att({ conditions: "closed_timed", correct: true, at: new Date(now.getTime() + 1) }), 7);
+    expect(r.state).toBe("correct");
+    expect(r.lastTimedCorrectAt).toBe(new Date(now.getTime() + 1).toISOString());
+  });
+
+  it("a mixed batch sharing one instant still promotes, in either order (pins `<`, not `<=`)", () => {
+    // One upload, one instant: a closed untimed question and a closed timed question on
+    // the same statement. The untimed one stamps lastAttemptAt = now but records no timed
+    // evidence; if the timed one that follows it were read as LATE, the paper that should
+    // have certified retention would quietly fail to.
+    const base = row("correct", { lastCorrectAt: daysAgo(10), lastTimedCorrectAt: daysAgo(10), lastAttemptAt: daysAgo(10) });
+    const untimedQ = att({ conditions: "closed_untimed", correct: true });
+    const timedQ = att({ conditions: "closed_timed", correct: true });
+    const untimedFirst = nextState(nextState(base, untimedQ, 7), timedQ, 7);
+    const timedFirst = nextState(nextState(base, timedQ, 7), untimedQ, 7);
+    expect(untimedFirst.state).toBe("retained");
+    expect(timedFirst.state).toBe("retained");
+    expect(untimedFirst.lastTimedCorrectAt).toBe(now.toISOString());
+  });
+});
+
+describe("nextState: every return path writes the fields it claims to", () => {
+  const D = (n: number) => new Date(now.getTime() + n * DAY);
+
+  it("promotion to retained writes lastCorrectAt, lastTimedCorrectAt, lastAttemptAt and updatedAt", () => {
+    // The single path that certifies exam-readiness. Dropping any one of these four writes
+    // leaves a row that claims `retained` on stale timestamps, which then decays, promotes
+    // or accepts late evidence off the wrong instant.
+    const r = row("correct", {
+      lastCorrectAt: daysAgo(10),
+      lastTimedCorrectAt: daysAgo(10),
+      lastAttemptAt: daysAgo(10),
+      updatedAt: daysAgo(10),
+    });
+    const out = nextState(r, att({ conditions: "closed_timed", correct: true }), 7);
+    expect(out.state).toBe("retained");
+    expect(out.lastCorrectAt).toBe(now.toISOString());
+    expect(out.lastTimedCorrectAt).toBe(now.toISOString());
+    expect(out.lastAttemptAt).toBe(now.toISOString());
+    expect(out.updatedAt).toBe(now.toISOString());
+  });
+
+  it("a pass on retained writes lastCorrectAt, lastAttemptAt and updatedAt", () => {
+    for (const conditions of ["closed_timed", "closed_untimed"] as const) {
+      const r = row("retained", {
+        lastCorrectAt: daysAgo(10),
+        lastTimedCorrectAt: daysAgo(10),
+        lastAttemptAt: daysAgo(10),
+        updatedAt: daysAgo(10),
+      });
+      const out = nextState(r, att({ conditions, correct: true }), 7);
+      expect(out.state).toBe("retained");
+      expect(out.lastCorrectAt).toBe(now.toISOString());
+      expect(out.lastAttemptAt).toBe(now.toISOString());
+      expect(out.updatedAt).toBe(now.toISOString());
+    }
+  });
+
+  it("a non-promoting timed pass writes lastCorrectAt, lastAttemptAt and updatedAt", () => {
+    const r = row("correct", {
+      lastCorrectAt: daysAgo(2),
+      lastTimedCorrectAt: daysAgo(2),
+      lastAttemptAt: daysAgo(2),
+      updatedAt: daysAgo(2),
+    });
+    const out = nextState(r, att({ conditions: "closed_timed", correct: true }), 7);
+    expect(out.state).toBe("correct");
+    expect(out.lastCorrectAt).toBe(now.toISOString());
+    expect(out.lastAttemptAt).toBe(now.toISOString());
+    expect(out.updatedAt).toBe(now.toISOString());
+    expect(out.lastTimedCorrectAt).toBe(daysAgo(2)); // original anchor kept
+  });
+
+  it("an out-of-order failure never moves lastAttemptAt, lastFailureAt or updatedAt backwards", () => {
+    // Moving lastAttemptAt backwards would LOWER the lateness bar, letting still-older
+    // evidence back in; moving lastFailureAt backwards would un-void it.
+    const r = row("correct", {
+      lastCorrectAt: daysAgo(2),
+      lastTimedCorrectAt: daysAgo(2),
+      lastAttemptAt: daysAgo(2),
+      lastFailureAt: daysAgo(2),
+      updatedAt: daysAgo(2),
+    });
+    const out = nextState(r, att({ conditions: "closed_timed", correct: false, at: new Date(now.getTime() - 9 * DAY) }), 7);
+    expect(out.state).toBe("attempted");
+    expect(out.lastAttemptAt).toBe(daysAgo(2));
+    expect(out.lastFailureAt).toBe(daysAgo(2));
+    expect(out.updatedAt).toBe(daysAgo(2));
+  });
+
+  it("a LATE-LOGGED failure demotes retained and discards the later pass (fail-closed, deliberate)", () => {
+    // She sits a timed paper on day -5 and leaves it in her bag; on day 0 another timed
+    // paper certifies `retained`; then the day -5 paper is uploaded and it was a failure.
+    // We cannot tell which reflects her current grasp, so the pessimistic reading wins:
+    // demote and clear the anchor, discarding the genuine day-0 pass. She re-earns
+    // retention with one more timed paper, because that pass is after lastFailureAt.
+    let r = nextState(row("correct", { lastCorrectAt: daysAgo(10), lastTimedCorrectAt: daysAgo(10) }), att({ conditions: "closed_timed", correct: true }), 7);
+    expect(r.state).toBe("retained");
+    const lateFail = new Date(now.getTime() - 5 * DAY);
+    r = nextState(r, att({ conditions: "closed_timed", correct: false, at: lateFail }), 7);
+    expect(r.state).toBe("attempted");
+    expect(r.lastTimedCorrectAt).toBeNull();
+    expect(r.lastAttemptAt).toBe(now.toISOString()); // monotonic: the day-0 attempt stands
+    expect(r.lastFailureAt).toBe(lateFail.toISOString());
+    const re = nextState(r, att({ conditions: "closed_timed", correct: true, at: D(1) }), 7);
+    expect(re.state).toBe("correct");
+    expect(re.lastTimedCorrectAt).toBe(D(1).toISOString());
+  });
+
+  it("applyDecay never moves updatedAt backwards", () => {
+    // Nothing reads updatedAt for a decision today, but nextState guards it on every path
+    // and a decay run dated before the row's last write must not rewind it either.
+    const r = row("correct", { lastCorrectAt: daysAgo(40), updatedAt: now.toISOString() });
+    const out = applyDecay(r, new Date(now.getTime() - 3 * DAY), 14);
+    expect(out.state).toBe("decayed");
+    expect(out.updatedAt).toBe(now.toISOString());
   });
 });
 

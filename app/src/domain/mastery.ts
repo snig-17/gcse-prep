@@ -18,11 +18,20 @@ export type MasteryRow = {
   lastTimedCorrectAt: string | null;
   /**
    * Latest closed-book attempt applied by nextState. Never written by applyDecay.
-   * Callers must supply full ISO timestamps with time-of-day, not date-only values.
-   * Batched per-question attempts from one paper are expected to share an instant
-   * and are treated as concurrent, not late.
+   * Full ISO timestamps with time-of-day are preferred, but correctness does not depend
+   * on it: see `lastFailureAt`. Batched per-question attempts from one paper are expected
+   * to share an instant and are treated as concurrent, not late.
    */
   lastAttemptAt: string | null;
+  /**
+   * Latest closed-book FAILURE applied by nextState. Written only by the failure branch,
+   * never by applyDecay, and never moved backwards. Timed evidence requires a correct
+   * timed attempt STRICTLY AFTER this instant, which is what keeps a same-instant
+   * wrong/right pair on one statement (two questions in one paper, processed in arbitrary
+   * order) from certifying retention off the paper she partly failed. It also makes
+   * date-only timestamps - where a whole day collapses to midnight - fail closed.
+   */
+  lastFailureAt: string | null;
   updatedAt: string;
 };
 
@@ -54,6 +63,24 @@ function laterIso(a: string | null, b: string): string {
   return Number.isNaN(pa) || pa < Date.parse(b) ? b : a;
 }
 
+/**
+ * Is `at` strictly before the recorded instant? A null record is no constraint; an
+ * UNPARSEABLE record blocks (fails closed): if we cannot order the attempt against the
+ * row's history we assume the ordering that grants no evidence.
+ */
+function strictlyBefore(at: Date, iso: string | null): boolean {
+  if (iso === null) return false;
+  const t = Date.parse(iso);
+  return Number.isNaN(t) || at.getTime() < t;
+}
+
+/** As `strictlyBefore`, but the same instant also counts (fails closed on garbage too). */
+function atOrBefore(at: Date, iso: string | null): boolean {
+  if (iso === null) return false;
+  const t = Date.parse(iso);
+  return Number.isNaN(t) || at.getTime() <= t;
+}
+
 export function nextState(current: MasteryRow, attempt: Attempt, retainGapDays: number): MasteryRow {
   assertPositiveDays("retainGapDays", retainGapDays);
 
@@ -65,7 +92,13 @@ export function nextState(current: MasteryRow, attempt: Attempt, retainGapDays: 
 
   if (!attempt.correct) {
     // A failed closed-book attempt invalidates earlier timed evidence, so it can
-    // never be banked toward `retained` later.
+    // never be banked toward `retained` later. This holds for a LATE-LOGGED failure too:
+    // a day-5 paper uploaded after a day-10 pass still demotes and still clears the
+    // anchor, which silently discards that genuine later pass. Deliberate: we cannot tell
+    // which attempt reflects her current grasp, so we take the pessimistic reading and
+    // she re-earns retention with one more timed paper. `lastFailureAt` records the
+    // failure's own date (never moving backwards), so the later pass, being strictly
+    // after it, can establish fresh evidence immediately.
     const state: MasteryState =
       current.state === "decayed" ? "decayed" : "attempted"; // unseen/attempted/correct/retained -> attempted
     return {
@@ -73,6 +106,7 @@ export function nextState(current: MasteryRow, attempt: Attempt, retainGapDays: 
       state,
       lastTimedCorrectAt: null,
       lastAttemptAt: laterIso(current.lastAttemptAt, atIso),
+      lastFailureAt: laterIso(current.lastFailureAt, atIso),
       updatedAt: laterIso(current.updatedAt, atIso),
     };
   }
@@ -81,14 +115,22 @@ export function nextState(current: MasteryRow, attempt: Attempt, retainGapDays: 
   const lastCorrectAt = laterIso(current.lastCorrectAt, atIso);
   const updatedAt = laterIso(current.updatedAt, atIso);
   const lastAttemptAt = laterIso(current.lastAttemptAt, atIso);
-  // A correct attempt dated STRICTLY before the last recorded ATTEMPT establishes NO timed
-  // evidence (an attempt at the same instant is concurrent, e.g. one paper's
-  // batch): we cannot tell a genuine late log from evidence predating a failure. This
-  // compares against lastAttemptAt, never updatedAt: decay stamps updatedAt, and a paper
-  // sat before a decay run but uploaded after it is the normal path, not a late log.
-  const late =
-    current.lastAttemptAt !== null &&
-    attempt.at.getTime() < Date.parse(current.lastAttemptAt);
+  // Two independent reasons a correct attempt establishes NO timed evidence:
+  //
+  // `late`: dated STRICTLY before the last recorded ATTEMPT. An attempt at the same
+  // instant is concurrent, not late (one paper's per-question batch), so a whole paper
+  // keeps its evidence. This compares against lastAttemptAt, never updatedAt: decay
+  // stamps updatedAt, and a paper sat before a decay run but uploaded after it is the
+  // normal path, not a late log.
+  //
+  // `voided`: dated AT OR BEFORE the last recorded FAILURE. At-or-before, not strictly
+  // before, because one paper's attempts share an instant: a wrong question and a right
+  // question on the same statement in the same paper must not certify retention, in
+  // EITHER processing order. (Pass-then-fail already fails closed - the failure clears the
+  // anchor - so gating at the same instant makes the pair deterministic.) This is also
+  // what makes a date-only timestamp safe, since the whole day collapses to midnight.
+  const late = strictlyBefore(attempt.at, current.lastAttemptAt);
+  const voided = atOrBefore(attempt.at, current.lastFailureAt);
 
   if (current.state === "retained") {
     // Passing never demotes. Only a timed pass refreshes the evidence that certified it.
@@ -101,8 +143,9 @@ export function nextState(current: MasteryRow, attempt: Attempt, retainGapDays: 
     };
   }
 
-  if (!timed || late) {
-    // Untimed (or late-logged) can reach `correct` from anywhere below retained, but
+  if (!timed || late || voided) {
+    // Untimed (or late-logged, or failure-voided) can reach `correct` from anywhere below
+    // retained, but
     // records no timed evidence. An existing anchor survives only while the row is
     // still `correct`; from any other state it is expired (decayed/failed) and must not
     // be laundered back into play.
@@ -126,7 +169,9 @@ export function nextState(current: MasteryRow, attempt: Attempt, retainGapDays: 
   // Inside the gap the ORIGINAL anchor is kept; otherwise frequent practice would keep
   // pushing the clock forward and never reach `retained`. A missing, unparseable or
   // future-dated anchor (or one carried over from before a lapse) is replaced.
-  const anchorValid = current.state === "correct" && elapsed >= 0 && Number.isFinite(elapsed);
+  // `elapsed >= 0` alone also rejects a missing or unparseable anchor, because daysBetween
+  // returns NaN for those and `NaN >= 0` is false. No separate finiteness check is needed.
+  const anchorValid = current.state === "correct" && elapsed >= 0;
   return {
     ...current,
     state: "correct",
@@ -142,6 +187,10 @@ export function nextState(current: MasteryRow, attempt: Attempt, retainGapDays: 
  * `retained` decays from its last TIMED correct (untimed practice does not keep
  * exam-readiness alive). Reaching the interval exactly counts as decayed, and a
  * missing or unparseable timestamp decays too.
+ *
+ * Never writes lastAttemptAt or lastFailureAt: decay is a clock event, not an attempt.
+ * `updatedAt` only ever moves forward, as in nextState, so a decay run dated before the
+ * row's last write cannot rewind it.
  */
 export function applyDecay(row: MasteryRow, now: Date, intervalDays: number): MasteryRow {
   assertPositiveDays("intervalDays", intervalDays);
@@ -150,5 +199,5 @@ export function applyDecay(row: MasteryRow, now: Date, intervalDays: number): Ma
   const since = row.state === "retained" ? row.lastTimedCorrectAt : row.lastCorrectAt;
   const elapsed = daysBetween(since, now);
   const fresh = Number.isFinite(elapsed) && elapsed < intervalDays;
-  return fresh ? row : { ...row, state: "decayed", updatedAt: now.toISOString() };
+  return fresh ? row : { ...row, state: "decayed", updatedAt: laterIso(row.updatedAt, now.toISOString()) };
 }
