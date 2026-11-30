@@ -477,7 +477,7 @@ it("reports cache read tokens so a silent cache miss is visible", async () => {
 
 - [ ] **Step 3: Implement the three modules**
 
-`schema.ts` holds the structured-output JSON schema for `DiagnosisResult`. `prompt.ts` builds system blocks in stable-first order — taxonomy, then the subject's statement list, then the mark scheme, with `cache_control: {type: "ephemeral"}` on the last stable block — and puts the script images in `messages`. `claude.ts` calls `client.messages.create` via `@anthropic-ai/sdk`, validates every returned statement code against the spine, and throws on an unknown one.
+`schema.ts` holds the structured-output JSON schema for `DiagnosisResult`. `prompt.ts` builds system blocks in stable-first order — taxonomy, then the subject's statement list, then the mark scheme, with `cache_control: {type: "ephemeral"}` on **the taxonomy block and the statement-list block** — not on the mark scheme, which is stable only within one paper and, since we make one request per paper, would be written at the cache-write premium and never read — and puts the script images in `messages`. `claude.ts` calls `client.messages.create` via `@anthropic-ai/sdk`, validates every returned statement code against the spine, and throws on an unknown one.
 
 - [ ] **Step 4: Run to verify they pass.**
 

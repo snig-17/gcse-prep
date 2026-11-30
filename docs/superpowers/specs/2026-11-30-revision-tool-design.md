@@ -323,6 +323,19 @@ server-side refusal fallback (`fallbacks: "default"`, beta
 
 **Batch the whole paper into one diagnosis pass, 1-hour cache TTL.**
 
+**Breakpoints go on what is reused *across* requests.** Order the system blocks
+by breadth of reuse: error taxonomy (identical for every subject), then the
+subject's statement list (identical for every paper of that subject), then the
+mark scheme (this paper only), then the script images in `messages`. Put
+`cache_control` on the **taxonomy** and the **statement list**; leave the mark
+scheme after the last breakpoint, uncached.
+
+> **Correction from review:** an earlier draft said to put the breakpoint on
+> "the last stable block" and counted the mark scheme as stable. With one
+> request per paper, that block is written at the 1.25–2x premium and can never
+> be read except by a retry inside the hour — the cache cost with none of the
+> benefit.
+
 > **Correction from review:** cache writes cost 1.25–2×, so break-even is 2–3
 > reads and the 5-minute TTL starts at request time. Question-at-a-time
 > diagnosis would make caching cost *more* than not caching — destroying the
