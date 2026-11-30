@@ -28,7 +28,9 @@ Working repository for exam preparation, planning and tracking.
 - **Paper 1, Option 11** — Medicine in Britain, c1250–present, *and* The British sector of the Western Front, 1914–18
 - **Paper 2, Option B4** — Early Elizabethan England, 1558–88
 - **Paper 2, Option P4** — Superpower relations and the Cold War, 1941–91
-- **Paper 3** — Option 30 (Russia and the Soviet Union, 1917–41) *or* Option 31 (Weimar and Nazi Germany, 1918–39) — **confirm which with school**
+- **Paper 3, Option 31** — Weimar and Nazi Germany, 1918–39
+
+Entry combination: **11/2R/31**.
 
 > ⚠️ Pearson made minor amendments to the taught content of these History options.
 > The changes **take effect for assessment from summer 2026**, so they are live for this

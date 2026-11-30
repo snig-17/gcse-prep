@@ -4,136 +4,98 @@
 **Status:** awaiting approval
 **For:** one student, Year 11, sitting 7 subjects in the May/June 2027 series
 
-> This repository is public. The student is referred to throughout as "the
-> student". No personal data belongs in this repo; her actual revision data
-> lives in D1, never in git.
+> This repository is **public** by the owner's explicit decision, taken after
+> the risk was raised. Specification statement text is seeded into it; these
+> specs are freely published by the boards. Exam **question** and **mark
+> scheme** text is still excluded. The student's own revision data lives in
+> D1, never in git, and she is referred to throughout as "the student".
 
 ---
 
 ## 1. Intent and the why
 
-The student sits 18 exam papers between **10 May and 18 June 2027** — roughly
-23 weeks from now. The goal is grade 9s.
+The student sits 18 exam papers between **10 May and 18 June 2027** — about 23
+weeks out. The goal is grade 9s.
 
-The research in `reports/` and `research-notes/` establishes two things that
-together determine what this tool must be.
+Two research findings determine what this tool must be.
 
-**First, the top grade is won by not losing marks, not by knowing more.**
-Across her actual specifications the 8→9 step is **9–17 raw marks on a whole
-qualification** (J277 9, History 12, Biology 16, Chemistry 17, Physics 17) and
-the 7→9 step is **18–34**. Examiner reports say those marks go on a short,
-repeating list of procedural failures: missing units, unconverted prefixes,
-answers not given to the required significant figures, "describe" written where
-"explain" was asked, pseudocode submitted where OCR Exam Reference Language is
-mandatory, a conclusion asserted rather than judged against stated criteria,
-reliability confused with accuracy. These are nameable, countable and therefore
+**The top grade is won by not losing marks.** Across her actual
+specifications the 8→9 step is **9–17 raw marks on a whole qualification**
+(J277 9, History 12, Biology 16, Chemistry 17, Physics 17); the 7→9 step is
+**18–34**. Examiner reports say those marks go on a short, repeating list of
+procedural failures: missing units, unconverted prefixes, wrong significant
+figures, "describe" written where "explain" was asked, pseudocode where OCR
+Exam Reference Language is mandatory, a conclusion asserted rather than judged
+against criteria, reliability confused with accuracy. Nameable, countable,
 trackable.
 
-**Second, students cannot tell what they know.** The cognitive-psychology
-evidence is unambiguous that fluency inflates confidence without improving
-recall, and that debiasing people by telling them about it has a poor record.
-A tool that asks "how confident are you with nephrons?" is actively harmful: it
-launders a feeling into a green tick.
+**Students cannot tell what they know.** Fluency inflates confidence without
+improving recall, and telling people about the effect doesn't fix it. A tool
+that asks "how confident are you with nephrons?" launders a feeling into a
+green tick.
 
-So the tool's job is to hold two things the student cannot hold herself: a
-**complete map of everything examinable**, and an **honest record of what she
-has actually got right under test conditions**. Everything else — what to do
-today, what is slipping, what is still untouched — is computed from those.
+So the tool holds two things she cannot hold herself: a **complete map of what
+is examinable**, and an **honest record of what she has got right under test
+conditions**. Everything else is computed from those.
 
-### Why now
-
-23 weeks. Time-to-first-use matters more than feature completeness. A tool she
-starts using in December and trusts by January is worth more than a better one
+**Why now:** 23 weeks. A tool she trusts by January beats a better one
 delivered in March.
-
----
 
 ## 2. Goals
 
-1. **Complete coverage, enumerated.** Every examinable statement in every
-   subject exists as a row. The student can always answer "what have I never
+1. **Complete coverage, enumerated.** She can always answer "what have I never
    been tested on?"
-2. **Correctness, not exposure.** A statement is only "known" when there is a
-   recorded correct answer under closed-book conditions behind it, and only
-   "retained" when that is repeated after a gap.
-3. **Errors become priorities.** Each lost mark is tagged to a fixed error
-   taxonomy drawn from examiner reports, so patterns across subjects surface
-   ("you have lost 11 marks to significant figures this month").
-4. **The tool decides the next action.** She opens it and it tells her what to
-   work on, computed from coverage gaps, time since last correct recall, the
-   real date of the relevant paper, and her live error clusters.
-5. **Logging is cheap.** Manual logging in well under a minute per paper; photo
-   capture faster still.
+2. **Correctness, not exposure.** Nothing is "known" without recorded evidence.
+3. **Errors become priorities.** Lost marks tag to a fixed taxonomy, so
+   cross-subject patterns surface.
+4. **The tool decides the next action**, from coverage, decay, paper dates and
+   error clusters.
+5. **Logging is cheap** — under a minute per paper.
 
 ## 3. Non-goals
 
-- **Not a teaching tool.** It does not explain content. She has textbooks,
-  teachers and video resources for that.
-- **Not a question generator.** The decision in conversation was *capture, not
-  generate*. There are ~60 real past papers per science subject once the
-  regional "R" variants are counted; synthetic questions would be worse and
-  off-spec.
-- **Not a host for exam board content.** Pearson and OCR question text and mark
-  schemes stay out of the database. We store *references* (paper, question
-  number) and *her own* error records.
-- **Not multi-user.** One student. No accounts system, no sharing, no teacher
-  dashboard.
-- **No gamification.** No streaks, points or badges. They reward logging rather
-  than learning, and under time pressure that distinction matters.
+- **Not a teaching tool.** It does not explain content.
+- **Not a question generator.** Capture, not generate. ~60 real past papers
+  exist per science subject once regional "R" variants are counted.
+- **Not a host for exam question or mark-scheme text.** Those are used
+  transiently at diagnosis and never persisted.
+- **Not multi-user.** One student. No accounts system.
+- **No gamification.** Streaks reward logging, not learning.
 
-## 4. Anti-goals — what would make this a failure even if it works
+## 4. Anti-goals — failure even if it works
 
-- **It becomes a data-entry chore and she abandons it in February.** This is
-  the single most likely failure and every design decision should be weighed
-  against it.
-- **It tells her she is ready when she is not.** Any path by which unverified
-  data reaches a "green" state is a defect, not a nice-to-have.
-- **She games it** by logging easy wins to make the dashboard look good. The
-  schema should make this visible rather than impossible — gaming is a signal
-  of stress, not dishonesty.
-- **It replaces thinking with tracking.** If she spends more time maintaining
-  the tool than answering questions, it has failed.
+- **She abandons it in February.** The most likely failure; weigh every
+  decision against it.
+- **It tells her she is ready when she is not.** Any route by which unverified
+  data reaches "green" is a defect.
+- **She games it** by logging easy wins. Make that visible, not impossible —
+  it signals stress, not dishonesty.
+- **Tracking replaces thinking.**
 
 ## 5. Constraints
 
 | Constraint | Consequence |
 |---|---|
-| 23 weeks to the first paper | Ship something usable in days. Phase 2 can wait. |
-| Public repository | No personal data in git. Student data in D1 only. |
-| Exam board copyright | Store question *references* and her own notes, never question or mark-scheme text. |
-| Single user on a phone and a laptop | Mobile-first UI. No account system; Cloudflare Access is sufficient. |
-| Maths and English boards unknown | Architecture must be spec-agnostic so those load later as data. |
-| Handwriting OCR is unreliable | The model may draft; only the student commits. Non-negotiable. |
+| 23 weeks to the first paper | Usable in days. |
+| Public repository | Spec statement text in; question/mark-scheme text out; student data in D1 only. |
+| Single user, phone + iPad | Mobile-first. Cloudflare Access, no account system. |
+| Maths/English boards unknown | Spine is data, loaded later. |
+| Handwriting recognition is imperfect | The model drafts; only the student commits. |
 
 ---
 
 ## 6. Approaches considered
 
-Three, differing in **how evidence gets into the system**.
+**A. Spec-spine, manual tagging.** Reliable, high friction.
+**B. Spec-spine, AI capture and marking.** Low friction, addresses marking
+accuracy directly, risks bad data.
+**C. Spec-spine plus a pre-mapped question bank.** Best UX, but mapping ~60
+papers per subject stalls before first use.
 
-**A. Spec-spine with manual tagging.** Database holds every spec statement; she
-logs losses against them by hand. Simplest, most reliable, no path for bad data.
-Trades off friction — and friction is what kills adoption.
-
-**B. Spec-spine with AI-assisted capture and marking.** She exports the marked
-script from GoodNotes; Claude drafts log entries and diagnoses the working.
-Much lower friction, and it addresses self-marking accuracy directly rather
-than hoping for rigour. Risks bad data — contained by the hard rule in §7.1.
-
-**C. Spec-spine with a pre-mapped question bank.** Additionally map real
-past-paper questions to spec statements so she taps hit/miss per question. Best
-experience; the mapping is an enormous data project likely to stall before she
-has anything usable.
-
-**Chosen: A and B together** (the student's brother's decision), with C
-explicitly deferred and the schema shaped so C is additive.
-
-A supplies the trustworthy floor; B removes the friction that would otherwise
-end the project. The risk B introduces is contained by one hard rule, below.
-
-**Why not C now:** it front-loads months of data work before first use, against
-a 23-week runway. If A+B prove sticky by February, C can be added for the
-highest-value subject only.
+**Chosen: A and B together.** C is deferred — and §7.3 explains why it is no
+longer needed, because Claude performs the question→statement mapping at
+diagnosis time from the cached statement list. That was the hidden reason C
+looked necessary.
 
 ---
 
@@ -141,233 +103,254 @@ highest-value subject only.
 
 ### 7.1 The hard rule
 
-**The model never commits. It drafts; the student confirms.**
+**The model never commits. It drafts; the student confirms.** Every
+AI-produced entry lands pending and appears in a confirmation queue. Nothing
+affects coverage, mastery or scheduling until accepted. No setting disables
+this.
 
-Every AI-produced entry lands in a pending state and appears in a confirmation
-queue. Nothing affects coverage, mastery or scheduling until she accepts it.
-Low-confidence output is visually flagged. If it fails she falls back to manual
-entry. There is no setting that turns this off.
+### 7.2 Marking — the weakest link
 
-### 7.1a Marking — the weakest link, and how it is handled
+Everything downstream is computed from the marking. There is **no published
+evidence** that students self-mark accurately, and an RSC warning that they
+transcribe mark schemes rather than judge against them. Four layers:
 
-Everything downstream is computed from the marking. If the marking is
-generous, the tool confidently points her at the wrong work. There is **no
-published evidence** on whether students self-mark accurately, and a Royal
-Society of Chemistry warning that they mostly transcribe mark schemes rather
-than judge against them. So marking is not left to discipline. Three layers:
+1. **She never enters a score.** Per question, Claude extracts that question's
+   mark points from the mark scheme she supplies; she ticks which she actually
+   wrote; the score is computed. "Would I give myself 3?" is fudgeable. "Did I
+   write that collisions are more frequent — yes or no" is not.
+2. **Claude diagnoses the working**, locating the error and what it costs —
+   including **error-carried-forward**, which students systematically
+   under-credit themselves on. A correct "you earned 3 of 4" is more honest
+   than her own marking in both directions.
+3. **Bias is measured.** Periodically a paper is marked twice; the gap is
+   recorded and displayed. A standing 8% generosity becomes a number.
+4. **Teacher escalation (confirmed in scope).** Each fortnight the tool flags
+   the two or three answers where stakes are highest and the self-mark least
+   trustworthy, and tells her to take those to her teacher.
 
-1. **She never enters a score.** Where the mark scheme gives 4 marks for 4
-   points, she ticks which points she actually wrote; the score is computed.
-   "Would I give myself 3?" is fudgeable at 10pm. "Did I write that the rate
-   increases because collisions are more frequent — yes or no" is not.
-2. **Claude diagnoses the working.** For calculation and written-method
-   questions it identifies *where* the error is and what it costs — including
-   **error-carried-forward**, which students systematically under-credit
-   themselves on. Examiner reports confirm ECF is routinely applied. A correct
-   "you earned 3 of 4 here" is more honest than her own marking in both
-   directions.
-3. **Bias is measured, not assumed.** Periodically a paper is marked twice —
-   by her and by Claude or her teacher — and the gap is recorded. A standing
-   8% generosity becomes a number on screen.
+**Stratify by question type.** Short factual questions self-mark reliably.
+Self-marking collapses on **levels-marked extended responses** (History
+16-markers, science 6-markers, the J277 8-marker) — exactly where the 8→9
+marks live. There Claude gives a **disagreement flag**, never a verdict:
+*"You gave yourself 12; this read suggests 8–9, because no judgement criteria
+were stated."* LLM marking against levels descriptors is not reliable enough
+to be authoritative and must not be built as if it were.
 
-**Stratify by question type.** Short factual questions self-mark reliably —
-she either wrote "mitochondria" or she didn't. Self-marking collapses on
-**levels-marked extended responses** (History 16-markers, science 6-markers,
-the J277 8-marker), which is exactly where the 8→9 marks live. There, Claude
-gives an independent read presented as a **disagreement flag**, never a
-verdict: *"You gave yourself 12; this read suggests 8–9, because no judgement
-criteria were stated."* LLM marking against levels descriptors is not reliable
-enough to be authoritative, and must not be built as though it is.
+### 7.3 How a statement gets evidence — the core loop
 
-**Teacher escalation.** The tool flags the two or three answers each fortnight
-where the stakes are highest and the self-mark least trustworthy, and tells her
-to take those to her teacher. Teacher attention is her scarcest resource;
-this spends it where it is worth most. *(Pending confirmation that this is
-realistic for her school.)*
+*(This resolves the review's main finding: the loop was open at both ends.)*
 
-### 7.1b Capture — GoodNotes on iPad
+**Claude maps questions to statements at diagnosis time.** The cached prefix
+already contains the subject's full statement list. For each question on an
+uploaded script, Claude returns which statements it tested and whether her
+answer was correct on each. That mapping is generated per paper, not
+pre-built — which is why approach C is unnecessary, not merely deferred.
 
-She writes on past papers in **GoodNotes** on iPad with Apple Pencil. This is
-better input than photographing paper: no shadows, no skew, high contrast,
-and GoodNotes has its own handwriting text export, which is more dependable
-than any recognition we would build.
+So a logged paper produces **both** correct and incorrect attempts, and
+coverage advances from ordinary practice without her tagging anything by hand.
 
-**Capture the marking, not the answers, wherever possible.** The tool does not
-need her essay on Elizabethan Catholicism; it needs which marks went and why.
-"Q4c — 2/4" is a small structured recognition problem. A page of handwritten
-prose is a hard one we mostly do not need to solve. Claude reads the full
-working only for the questions where diagnosis is wanted.
+**The Today queue always names an action with a verb:**
 
-**Paper for timed papers.** Her real exams are handwritten on paper, some of
-them 1h50. Handwriting stamina and speed are real factors. There is no
-evidence either way on how screen practice transfers, so the asymmetry
-governs: **full timed papers on paper, everything else on iPad.** Paper
-scripts are photographed; the iPad path is used for day-to-day work.
-
-### 7.2 Data model (D1)
-
-**`spec_statement`** — the content spine, the atomic unit of everything.
-- `subject`, `code` (e.g. `4PH1 1.30P`, `J277 1.2.3`), `text`
-- `paper` — `1`, `2`, or `either`. Drives scheduling urgency.
-- `topic_path` — for grouping and navigation
-- `active` — Issue 6 History removals are loaded but marked inactive, so the
-  tool can tell her *"this is in your textbook and is no longer examinable"*,
-  which is more useful than silently omitting it.
-
-Seed counts, mechanically extracted: Biology **176**, Chemistry **182**,
-Physics **195**, plus J277's topic tree and History at Issue 6. Maths and
-English load once boards are known.
-
-**`attempt`** — the evidence event. Nothing else writes mastery.
-- `statement_id`, `date`, `source_ref` (e.g. "4BI1 1B Jun 2023 Q4c")
-- `conditions` — `closed_timed` | `timed` | `open`. Only `closed_timed`
-  advances mastery; this is enforced in the query, not the UI.
-- `outcome` — `correct` | `partial` | `incorrect`
-- `marks_available`, `marks_lost`
-- `error_category_id` (nullable)
-- `origin` — `manual` | `ai_confirmed`; `ai_pending` rows are excluded from all
-  reads until confirmed.
-
-**`error_category`** — fixed taxonomy, seeded from examiner reports, per
-subject family. Examples: `missing_unit`, `sig_figs`, `prefix_conversion`,
-`no_working_shown`, `described_not_explained`, `command_word_ignored`,
-`data_not_quoted`, `erl_violation`, `algorithm_not_specified`,
-`assertion_not_judgement`, `criteria_not_stated`, `accuracy_vs_reliability`,
-`spag`. Fixed, not free text — that is what makes cross-subject patterns
-visible.
-
-**`mastery`** — derived, never written directly by the student.
-`unseen → attempted → correct → retained → decayed`
-Promotion to `retained` requires a second `correct` at `closed_timed` after a
-gap of ≥N days. Decay is time-based, with the interval shrinking as the exam
-approaches.
-
-**`capture`** — R2 object key, subject, upload date, extraction status, link to
-drafted attempts.
-
-### 7.3 The scheduler
-
-A daily queue, computed, not stored. Priority per statement combines:
-
-- **Coverage gap** — `unseen` outranks everything. "All content, and she gets
-  it right" is the brief; nothing untouched should survive to May.
-- **Decay** — time since last `correct`, against a spacing interval that
-  contracts as the exam nears (roughly 3–5 weeks in December, 2–3 in February,
-  ~1 in April; derived from the spacing literature's "gap ≈ 10–20% of retention
-  interval", with the caveat that the long-delay ratio is genuinely contested).
-- **Paper proximity** — Paper 1 statements outrank Paper 2 statements in April,
-  because Biology Paper 1 is 11 May and Biology Paper 2 is 10 June. Whole
-  sub-topics are Paper-2-only (Physics: momentum, moments, all electrostatics,
-  all sound, thermal/SHC, transformers, most astrophysics; Chemistry: the
-  alcohols→carboxylic acids→esters→polyesters chain, bond energies,
-  equilibrium, moles/gas volumes, titration). That is four weeks of extra
-  runway on named content.
-  **Caveat carried from the research:** defer *final consolidation* of this
-  material, not first learning — it is also the hardest content and where
-  grade 8/9 is decided.
-- **Error cluster weight** — a statement whose recent failures share an error
-  category is boosted, and the drill is framed around the error, not the topic.
-
-### 7.4 What she sees
-
-Three screens. Mobile-first.
-
-**Today** — the queue. Each item says what to do and why it surfaced ("Nephron
-structure — never tested", "Moments — last correct 24 days ago", "Sig figs —
-7 marks lost across 3 subjects this fortnight").
-
-**Log** — after a paper. Pick paper reference, set conditions, then per lost
-mark: statement + error category. Or photograph the script and work the
-confirmation queue.
-
-**Coverage** — the honest picture. Per subject, per paper, counts by mastery
-state. The number that matters is `unseen`, and it should visibly fall.
-
-### 7.5 Stack
-
-| Layer | Choice | Why |
+| Queue item | Action | What it writes |
 |---|---|---|
-| UI | Cloudflare Pages | Static, mobile-first, trivial deploys |
-| API | Workers | Natural fit; no server to run |
-| Data | D1 | Relational, a few thousand rows, free tier is ample |
-| Scripts | R2 | GoodNotes exports; no egress cost |
-| Marking & diagnosis | **Claude API** (`claude-opus-5-5`) | The student has credits. Far stronger than a small model at locating an error inside written working. |
-| Auth | Cloudflare Access | One user. No password handling, no account system. |
+| `unseen` statement | Learn it, then self-test closed-book | `closed_untimed` attempt |
+| `decayed` statement | Retrieve from memory, no notes | `closed_untimed` attempt |
+| Error cluster | Drill N past questions of that type | `timed` attempts + diagnosis |
+| Scheduled paper | Full paper on paper, under time | `closed_timed` attempts |
 
-**Claude API specifics** (via `@anthropic-ai/sdk` in the Worker, key held as a
-Worker secret):
+### 7.4 Data model (D1)
 
-- **Model `claude-opus-5-5`** — $4/MTok in, $20/MTok out, **cache reads
-  $0.20/MTok**.
-- **Prompt caching is the cost lever.** The stable prefix per paper — mark
-  scheme, relevant spec statements, error taxonomy, her error history — is
-  cached; only the image of her working and the question vary. Cache
-  `tools → system → messages` in that order, volatile content last. Verify
-  with `usage.cache_read_input_tokens`; if it is zero across repeat calls,
-  something is silently invalidating the prefix.
-- **Adaptive thinking** (`thinking: {type: "adaptive"}`) with
-  `output_config: {effort: "high"}` — Opus 5.5 defaults to `medium`, which is
-  too shallow for locating an error inside a multi-step calculation.
-- **Structured outputs** (`output_config.format`) so a diagnosis returns typed
-  JSON mapped to `error_category`, not prose to parse.
-- **Server-side refusal fallback** (`fallbacks: "default"` with beta
-  `server-side-fallback-2026-07-01`) so a classifier false-positive doesn't
-  surface to the student as a broken screen.
-- **Cost estimate, to be replaced by measurement:** order of a few pence per
-  diagnosed question, ~20–30p per paper, perhaps £15–25 across the whole
-  runway. Thinking tokens bill as output, so measure on the first ten real
-  papers before trusting this.
-- **Privacy note:** images of her handwritten work are sent to the Anthropic
-  API. Acceptable for personal use, but a decision to take knowingly.
+**`spec_statement`** — the content spine.
+`subject`, `code` (`4PH1 1.30P`, `J277 1.2.3`), `text`, `topic_path`,
+`assessed_on_paper_1` (boolean), `active`.
 
-**Why Claude API over Workers AI.** Not a capability dismissal — Workers AI
-hosts serious multimodal models (Inkling 2 Small: 594B MoE, 18B active, 1M
-context, vision, reasoning on by default; Qwen 3.8 27B vision) at $0.011 per
-1,000 neurons with 10,000 neurons/day free. The reasons are:
+> **Correction from review:** the earlier `paper = 1|2|either` enum was wrong.
+> In the Edexcel sciences **Paper 2 assesses all content, including core**;
+> only the suffixed statements are Paper-2-only. Hence a boolean, plus a
+> scheduler rule (§7.5) keeping core content warm to 18 June.
 
-1. **Prompt caching fits the workload structurally.** Every marking call
-   resends the same mark scheme, spec statements, taxonomy and history. Cache
-   reads at $0.20/MTok make that nearly free; this is the biggest cost lever
-   in the design.
-2. **The credits already exist**, so "cheaper" is not a real argument for the
-   alternative.
-3. **This is the accuracy-critical path.** A wrong diagnosis actively misleads
-   her. Where one option is probably more accurate and both are effectively
-   free, take the accurate one.
+Seed counts, verified by `pdftotext -layout`: Biology **176**, Chemistry
+**182**, Physics **195**; Paper-2-only suffixed statements 42 / 52 / 46.
+`active = false` carries the History Issue 6 removals, so the tool can say
+*"this is in your textbook and is no longer examinable"*.
 
-**Workers AI stays as a documented fallback.** If credits run out before June,
-swapping the diagnosis call to Inkling 2 Small must be a config change, not a
-rewrite. Keep the model call behind one interface.
+**`exam_paper`** *(new)* — `subject`, `paper_code`, `date`, `duration`,
+`max_marks`. Dates are data, not constants in source: Chemistry Paper 1 has
+already moved once (19→18 May) and the UK GCSE timetable is still provisional.
 
-**Unbenchmarked — resolve with data, not judgement.** Neither model has been
-tested on this student's actual handwriting. Run the first ten real papers
-through both and compare against her teacher's marks before committing.
+**`paper` / `question`** *(new)* — replaces free-text `source_ref`, so the
+tool can answer "which papers have I used?" and support the
+oldest-papers-first rule.
 
-**Deliberately unused:** KV (D1 covers it), Durable Objects (no coordination
-problem exists for a single user), Queues (revisit if diagnosis latency becomes
-annoying — an external call plus thinking is likely 10–30s, which may warrant
-async handling).
+**`question_attempt`** — one row per question attempted.
+`question_id`, `date`, `conditions`, `marks_available`, `marks_awarded`,
+`question_type` (`short` | `calculation` | `extended_levels`), `origin`.
+
+**`mark_loss`** — one row per lost mark. `question_attempt_id`,
+`statement_id`, `error_category_id`.
+
+> **Correction from review:** a single `attempt` row could not represent a
+> 6-marker spanning several statements, or one answer losing marks to two
+> different errors. Splitting question from loss makes goal 3 computable.
+
+**`mark_reading`** *(new)* — `question_attempt_id`, `source`
+(`self` | `ai` | `teacher`), `marks`. Three readings per answer is what makes
+layer 3 and the disagreement flag implementable. **`self` feeds mastery**;
+`ai` and `teacher` feed calibration and flags.
+
+**`error_category`** — fixed taxonomy from examiner reports:
+`missing_unit`, `sig_figs`, `prefix_conversion`, `no_working_shown`,
+`described_not_explained`, `command_word_ignored`, `data_not_quoted`,
+`erl_violation`, `algorithm_not_specified`, `assertion_not_judgement`,
+`criteria_not_stated`, `accuracy_vs_reliability`, `spag`.
+
+**`conditions`** — `closed_timed` | `closed_untimed` | `timed` | `open`.
+
+> **Correction from review:** `closed_untimed` was missing, and it is where
+> most of her work happens. Promotion rule: `closed_timed` or
+> `closed_untimed` can reach `correct`; **only `closed_timed` can reach
+> `retained`.** Without this she'd have to mislabel conditions to make
+> progress — anti-goal 3.
+
+**`mastery`** — materialised table, never written by the student.
+`unseen → attempted → correct → retained → decayed`. `retained` needs a second
+`closed_timed` correct after ≥N days. **Demotion:** a failed closed-book
+attempt on a `retained` statement drops it to `attempted`. **Decay:**
+recomputed by a nightly Cron Trigger, not on read.
+
+**`capture`** — R2 key, subject, upload date, extraction status, drafted
+attempts.
+
+### 7.5 The scheduler
+
+A **weighted score**, not a strict ordering, over a **fixed daily capacity in
+minutes** derived from her available hours.
+
+> **Correction from review:** "`unseen` outranks everything" would have
+> produced a queue of ~550 untouched statements until May with nothing ever
+> revisited. Weighted, with `unseen` heavily weighted but not absolute.
+
+Factors: coverage gap; decay against a contracting spacing interval (~3–5
+weeks in December, 2–3 in February, ~1 in April); paper proximity; error
+cluster weight. Plus a **core-content floor** — because Paper 2 assesses
+everything, core statements must stay warm to 18 June even after Paper 1.
+
+**Defer final consolidation of Paper-2-only content, not first learning.** It
+is also the hardest material and where grade 8/9 is decided.
+
+### 7.6 Capture — GoodNotes on iPad
+
+She writes on past papers in GoodNotes with Apple Pencil. Cleaner input than
+photographing paper, and GoodNotes has its own handwriting text export.
+
+**She annotates nothing and writes no score.** *(Resolving a contradiction the
+review caught.)* She exports the script; Claude reads her answers against the
+mark scheme and produces the per-question mark-point tick list she confirms.
+
+**Paper for timed papers.** Her real exams are handwritten on paper, up to
+1h50. No evidence exists either way on screen-to-paper transfer, so the
+asymmetry governs: **full timed papers on paper, photographed; everything else
+on iPad.**
+
+**Transport is the first thing to build and test** — likely an iOS Shortcut
+posting to a presigned R2 URL. The Cloudflare Access cookie behaviour from a
+Shortcut is a genuine unknown. Spike this before anything else; it is the
+highest-friction step and friction is anti-goal 1.
+
+### 7.7 What she sees
+
+**Today** — the queue, each item with an action and a reason.
+**Log** — upload or confirm; the confirmation queue lives here.
+**Coverage** — per subject and paper, counts by mastery state, shown as
+**progress against a planned trajectory**, not against zero.
+
+> **Correction from review:** 553 science statements plus J277, each needing
+> two timed correct attempts, is likely unreachable in 23 weeks. A number that
+> visibly fails to fall would destroy her trust in the tool.
+
+### 7.8 Stack
+
+| Layer | Choice |
+|---|---|
+| UI | Cloudflare Pages |
+| API | Workers |
+| Data | D1 |
+| Scripts | R2 |
+| Marking & diagnosis | Claude API (`claude-opus-5-5`) |
+| Decay recompute | Cron Trigger |
+| Auth | Cloudflare Access |
+
+**Claude API** via `@anthropic-ai/sdk`, key in a Worker secret.
+`claude-opus-5-5` ($4/$20 per MTok, **cache reads $0.20**); adaptive thinking
+with `effort: "high"` (the default `medium` is too shallow for locating an
+error in multi-step working); structured outputs via `output_config.format`;
+server-side refusal fallback (`fallbacks: "default"`, beta
+`server-side-fallback-2026-07-01`).
+
+**Batch the whole paper into one diagnosis pass, 1-hour cache TTL.**
+
+> **Correction from review:** cache writes cost 1.25–2×, so break-even is 2–3
+> reads and the 5-minute TTL starts at request time. Question-at-a-time
+> diagnosis would make caching cost *more* than not caching — destroying the
+> main argument for this stack.
+
+**Why Claude over Workers AI** — not capability dismissal; Workers AI hosts
+Inkling 2 Small (594B MoE, vision) and Qwen 3.8 27B at $0.011/1,000 neurons
+with 10,000/day free. The reasons: prompt caching fits the workload
+structurally; the credits already exist; this is the accuracy-critical path.
+**Keep the model call behind one interface** so a swap is config, not rewrite
+— noting that caches are model-scoped, so a swap forfeits the lever.
+
+**Unbenchmarked.** Neither model has been tested on her handwriting. Run the
+first ten papers through both against her teacher's marks before committing.
+
+**Privacy:** her handwritten work is sent to the Anthropic API.
+
+**Deliberately unused:** KV, Durable Objects, Queues (revisit if 10–30s
+diagnosis latency needs async handling).
+
+### 7.9 Subjects beyond the sciences
+
+**First build: three sciences + OCR Computer Science** (confirmed). J277
+Paper 1 is 10 May — the first exam of the series — so excluding it would be
+perverse.
+
+**Granularity differs per subject, so `unseen` counts are not comparable
+across subjects.** Coverage is reported per subject, never pooled.
+
+- **Sciences** — numbered statements. Clean.
+- **J277** — a two-column table that `pdftotext -layout` interleaves badly.
+  Spine = content bullets. **Extraction method needs a spike**; count unknown.
+- **History** — spine from the Issue 6 spec, which **is not yet in this
+  repo** and must be sourced, along with pre-Issue-6 wording for the `active`
+  flag. Change-PDF URLs are in `research-notes/edexcel_history_1hi0.md`.
+- **English** — **has no enumerable content spine** (confirmed decision: give
+  it a different model). Entities are set texts, themes, memorised quotations
+  and question types. Same error ledger and scheduler, different content
+  shape.
+- **Maths** — spine once the board is known.
 
 ---
 
-## 8. Open questions — need answers, do not block the build
+## 8. Open questions
 
-These are data, not architecture. The system is spec-agnostic by construction.
-
-1. **Maths and English boards.** Without them, "all content" covers five of
-   seven subjects.
-2. **Which History Paper 3 option** — Russia (30) or Germany (31). The entry
-   code makes it certain only one is sat.
-3. Whether her school has already run mocks with question-level analysis that
-   could seed the first coverage picture rather than starting from zero.
+1. **Maths and English boards.** Data, not architecture.
+2. ~~History Paper 3~~ — **resolved: Option 31, Weimar and Nazi Germany
+   1918–39.** Entry combination is therefore **11/2R/31**, whose June 2025
+   boundaries out of 168 were 9 = 145, 8 = 133, 7 = 122 (8→9 = 12 marks).
+   Option 31 is the **most amended** of her five options under Issue 6, and
+   carries a separate erratum dated 15 Aug 2024 — both must be reflected in
+   the `active` flag.
+3. **Who operates it** — whose Cloudflare account and domain, and which email
+   for the Access one-time PIN. Hard-blocks deployment, nothing before it.
+4. Whether school mocks with question-level analysis could seed the first
+   coverage picture.
 
 ## 9. Left to the builder
 
-- Exact spacing-interval function. The research gives a defensible range, not a
-  formula; make it a tunable constant, not a magic number.
-- Extraction prompt and confidence thresholds for Workers AI.
-- Whether the first seed is all seven subjects or the three sciences first.
-  Recommend sciences first: their statement lists are already extracted and
-  verified.
-- Mechanical extraction of spec statements from the PDFs in `specs/`
-  (`pdftotext -layout` worked for the researcher).
+- The spacing-interval function and the scheduler's weights — tunable
+  constants, not magic numbers.
+- Diagnosis prompt, structured-output schema, confidence thresholds.
+- Async vs sync diagnosis UX at 10–30s latency.
+- J277 extraction method.
+- The Workers AI fallback interface.
