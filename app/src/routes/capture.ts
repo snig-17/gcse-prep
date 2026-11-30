@@ -44,10 +44,27 @@ export type CaptureResult = {
   totalMarksMismatch?: { expected: number; actual: number };
   /** Question numbers the model could not map to any spec statement. */
   unmappedQuestions: string[];
+  /**
+   * Questions whose number was not a plausible printed number, so no draft was made (their marks
+   * show up in totalMarksMismatch). `shape` describes length and character mix, never the text.
+   */
+  skippedQuestions: { position: number; shape: string }[];
 };
 
-// Real shape only: 1, 1a, 1(a), 12 (b)(ii), 3.2a. At most three letters of suffix, so it cannot carry prose.
-const QUESTION_NUMBER = /^\d{1,3}(?:[ .]?\(?(?:[a-z]|ix|iv|v?i{1,3}|x|v)\)?){0,3}$/i;
+// The number is model output and IS persisted, so it is held to the shape of a printed number.
+// Accepts: an optional leading Q, 1-3 digits, an optional ".1"/".12" part, an optional trailing ".",
+// then up to three suffix parts, each one letter or a roman numeral, optionally in brackets and
+// space-separated: 1, Q1, 1., 1a, 1(a), 3.2a, 01.1, 12 (b)(ii), 1 (a) (i). Total length <= 14.
+// Rejects prose: a suffix is at most three parts of at most one letter each (roman numerals aside).
+// The prompt tells the model this format; keep the two in step.
+const QUESTION_NUMBER = /^(?=.{1,14}$)Q?\d{1,3}(?:\.\d{1,2})?\.?(?:[ ]?\(?(?:[a-z]|ix|iv|v?i{1,3}|x|v)\)?){0,3}$/i;
+
+/** What a rejected number looked like, without echoing it (it may be question text). */
+function shapeOf(n: string): string {
+  const letters = (n.match(/[A-Za-z]/g) ?? []).length;
+  const digits = (n.match(/\d/g) ?? []).length;
+  return `${n.length} chars: ${digits} digits, ${letters} letters`;
+}
 
 /** Base64 without the call-stack limit of String.fromCharCode(...bytes). */
 function toBase64(bytes: Uint8Array): string {
@@ -81,26 +98,36 @@ export async function processCapture(
     .run();
   if (claim.meta.changes !== 1) throw new CaptureError(`capture ${captureId} is already being processed or has been drafted`);
 
+  const claimedAt = now.toISOString();
   try {
     // Whatever a dead or failed earlier run left behind goes first, so a retry cannot duplicate it.
-    await discard(db, captureId);
-    const result = await run(env, captureId, cap.r2_key, request, deps, now);
-    await db.prepare("UPDATE capture SET status = 'drafted', processing_started_at = NULL WHERE id = ?").bind(captureId).run();
+    await discard(db, captureId, claimedAt);
+    const result = await run(env, captureId, claimedAt, cap.r2_key, request, now);
+    // Only the run that still holds the claim may finalise it.
+    const done = await db
+      .prepare("UPDATE capture SET status = 'drafted', processing_started_at = NULL WHERE id = ? AND processing_started_at = ?")
+      .bind(captureId, claimedAt)
+      .run();
+    if (done.meta.changes !== 1) throw new CaptureError(`capture ${captureId} was reclaimed by another run; this run's result is discarded`);
     return result;
   } catch (e) {
     let cleanupError: unknown;
     try {
-      await discard(db, captureId);
+      await discard(db, captureId, claimedAt);
     } catch (x) {
       cleanupError = x; // surfaced below; the next claim also discards, so a retry is still safe
     }
-    await db.prepare("UPDATE capture SET status = 'failed', processing_started_at = NULL WHERE id = ?").bind(captureId).run();
+    // A no-op if another run has since reclaimed the capture: it is theirs now.
+    await db
+      .prepare("UPDATE capture SET status = 'failed', processing_started_at = NULL WHERE id = ? AND processing_started_at = ?")
+      .bind(captureId, claimedAt)
+      .run();
     if (cleanupError) throw new AggregateError([e, cleanupError], "capture failed and its partial drafts could not be removed");
     throw e; // the R2 object is deliberately untouched
   }
 }
 
-async function run(env: CaptureEnv, captureId: number, r2Key: string, req: CaptureRequest, _deps: CaptureDeps, now: Date): Promise<CaptureResult> {
+async function run(env: CaptureEnv, captureId: number, claimedAt: string, r2Key: string, req: CaptureRequest, now: Date): Promise<CaptureResult> {
   const pendingIds: number[] = [];
   const db = env.DB;
   // recordAttempt rejects unknown error categories, so every loss would throw on an unseeded DB.
@@ -145,11 +172,19 @@ async function run(env: CaptureEnv, captureId: number, r2Key: string, req: Captu
   // One instant for the whole paper, full ISO with time of day: the state machine relies on it.
   const at = now.toISOString();
 
-  // The number is model output and IS persisted (question.number). Hold it to the real shape so it cannot carry prose.
-  for (const q of diagnosis.questions) {
-    if (!QUESTION_NUMBER.test(q.number)) throw new CaptureError(`implausible question number (${q.number.length} chars); refusing to store it`);
+  // Skip a single implausible number rather than fail the paper: a retry would fail identically,
+  // while one lost question is recoverable (its marks surface in totalMarksMismatch).
+  const skippedQuestions: CaptureResult["skippedQuestions"] = [];
+  const usable = diagnosis.questions.filter((q, i) => {
+    if (QUESTION_NUMBER.test(q.number)) return true;
+    skippedQuestions.push({ position: i + 1, shape: shapeOf(q.number) });
+    return false;
+  });
+  if (usable.length === 0) {
+    throw new CaptureError(`no usable question number in the diagnosis; first rejected shape: ${skippedQuestions[0]?.shape}`);
   }
-  for (const q of diagnosis.questions) {
+  for (const q of usable) {
+    await assertStillClaimed(db, captureId, claimedAt);
     pendingIds.push(
       await recordAttempt(db, {
         paperId,
@@ -169,7 +204,8 @@ async function run(env: CaptureEnv, captureId: number, r2Key: string, req: Captu
   return {
     pendingIds,
     ...(diagnosis.totalMarksMismatch ? { totalMarksMismatch: diagnosis.totalMarksMismatch } : {}),
-    unmappedQuestions: diagnosis.questions.filter((q) => q.unmapped).map((q) => q.number),
+    unmappedQuestions: usable.filter((q) => q.unmapped).map((q) => q.number),
+    skippedQuestions,
   };
 }
 
@@ -198,12 +234,21 @@ async function findOrCreatePaper(db: D1Database, subject: string, series: string
   return ins.meta.last_row_id;
 }
 
-/** Removes this capture's still-pending drafts, and only those: confirmed attempts are never touched. */
-async function discard(db: D1Database, captureId: number): Promise<void> {
+async function assertStillClaimed(db: D1Database, captureId: number, claimedAt: string): Promise<void> {
+  const row = await db.prepare("SELECT 1 AS ok FROM capture WHERE id = ? AND processing_started_at = ?").bind(captureId, claimedAt).first();
+  if (!row) throw new CaptureError(`capture ${captureId} was reclaimed by another run; stopping`);
+}
+
+/**
+ * Removes this capture's still-pending drafts, and only those: confirmed attempts are never touched,
+ * and only while `claimedAt` is still the live claim, so a stalled run cannot erase its successor's work.
+ */
+async function discard(db: D1Database, captureId: number, claimedAt: string): Promise<void> {
+  const held = "EXISTS (SELECT 1 FROM capture WHERE id = ?1 AND processing_started_at = ?2)";
   const mine = "SELECT id FROM question_attempt WHERE capture_id = ?1 AND origin = 'ai_pending'";
   await db.batch([
-    db.prepare(`DELETE FROM mark_loss WHERE question_attempt_id IN (${mine})`).bind(captureId),
-    db.prepare(`DELETE FROM attempt_statement WHERE question_attempt_id IN (${mine})`).bind(captureId),
-    db.prepare("DELETE FROM question_attempt WHERE capture_id = ?1 AND origin = 'ai_pending'").bind(captureId),
+    db.prepare(`DELETE FROM mark_loss WHERE ${held} AND question_attempt_id IN (${mine})`).bind(captureId, claimedAt),
+    db.prepare(`DELETE FROM attempt_statement WHERE ${held} AND question_attempt_id IN (${mine})`).bind(captureId, claimedAt),
+    db.prepare(`DELETE FROM question_attempt WHERE ${held} AND capture_id = ?1 AND origin = 'ai_pending'`).bind(captureId, claimedAt),
   ]);
 }

@@ -18,6 +18,7 @@ export function taxonomyBlock(): string {
     "- Use only statement codes from the spec statement list below. Never invent a code.",
     "- Statement breadth varies enormously: a bullet may be a single word (e.g. 'Cache') or cover eight sub-items. Map to the statement the lost mark actually belongs to, not merely the nearest topic.",
     "- Each sub-topic carries scope guidance with 'Required' and 'Not required' text. Never map a question to a statement if that aspect is listed under 'Not required': the exam board has said it will not be examined, so do not send the student to revise it. If nothing fits, return an empty statementCodes list for that question.",
+    "- The `number` of each question is its printed number only, never any question text: digits with an optional decimal part and a short bracketed suffix, as printed. Examples: 1, 3.2a, 01.1, 4 (b)(ii), 12(a)(i). At most 14 characters.",
     "- Cover every question on the paper, including full-mark ones (statementCodes only, no losses).",
     "- Each loss needs one error category from the taxonomy.",
     "- Return no prose beyond the structured fields. Never reproduce the question text or mark scheme.",

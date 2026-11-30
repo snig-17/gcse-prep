@@ -430,14 +430,34 @@ describe("drafts are linked to their capture", () => {
 });
 
 describe("question numbers hold the real shape only", () => {
-  it.each(["1", "1a", "1(a)", "12 (b)(ii)", "4(c)(iv)"])("accepts %s", async (number) => {
+  it.each(["1", "1a", "1(a)", "12 (b)(ii)", "4(c)(iv)", "3.2a", "01.1", "1.", "Q1", "1 (a) (i)"])("accepts %s", async (number) => {
     respond([q({ number })]);
     await processCapture(env, captureId, request(), deps());
     expect(await count("question WHERE number = '" + number + "'")).toBe(1);
   });
-  it.each(["Explain", "1abcd", "State two", "1(a)(i)(ii)(x)"])("refuses %s", async (number) => {
+  it.each(["Explain", "1abcd", "State two", "1(a)(i)(ii)(x)", "3.2.1.4"])("refuses %s (and fails the capture only if nothing else is usable)", async (number) => {
     respond([q({ number })]);
-    await expect(processCapture(env, captureId, request(), deps())).rejects.toThrow(/question number/);
+    await expect(processCapture(env, captureId, request(), deps())).rejects.toThrow(/no usable question number/);
+    expect(await count("question_attempt")).toBe(0);
+  });
+
+  it("skips one implausible question instead of failing the paper, reporting its shape but not its text", async () => {
+    respond([q({ number: "1a", marksAvailable: 2 }), q({ number: QUESTION_SENTINEL, marksAvailable: 3, marksAwarded: 3 }), q({ number: "2", marksAvailable: 1, marksAwarded: 1 })]);
+    const r = await processCapture(env, captureId, request(), deps());
+    expect(r.pendingIds).toHaveLength(2);
+    expect(r.skippedQuestions).toEqual([{ position: 2, shape: expect.stringMatching(/^\d+ chars: \d+ digits, \d+ letters$/) }]);
+    expect(JSON.stringify(r)).not.toContain("QTEXT-SENTINEL");
+    expect(await statusOf(captureId)).toBe("drafted");
+    expect(await dumpAllText(db)).not.toContain("QTEXT-SENTINEL");
+    expect(r.totalMarksMismatch).toBeDefined(); // the skipped question's marks are not hidden
+  });
+
+  it("tells the model the number format it will be held to", async () => {
+    respond([q({ number: "1" })]);
+    await processCapture(env, captureId, request(), deps());
+    expect(lastBody.system[0].text).toMatch(/printed number only/);
+    expect(lastBody.system[0].text).toContain("3.2a");
+    expect(lastBody.system[0].text).toContain("01.1");
   });
 });
 
@@ -445,5 +465,40 @@ describe("paper rows", () => {
   it("cannot be duplicated: unique on (subject, series, paper_code)", async () => {
     await db.prepare("INSERT INTO paper (subject, series, paper_code) VALUES ('J277','2024-06','J277/01')").run();
     await expect(db.prepare("INSERT INTO paper (subject, series, paper_code) VALUES ('J277','2024-06','J277/01')").run()).rejects.toThrow();
+  });
+});
+
+describe("a run can only finalise the claim it holds", () => {
+  // Run A is stalled inside its Claude call; meanwhile run B reclaims the capture and records a draft.
+  const reclaimedByB = () => {
+    const base = respond([q({ number: "1", statementCodes: [CODE_A] }), q({ number: "2" })]);
+    vi.stubGlobal("fetch", vi.fn(async (u: any, init: any) => {
+      await db.prepare("UPDATE capture SET processing_started_at = '2027-01-15T10:30:00.000Z' WHERE id = ?").bind(captureId).run();
+      const paper = (await db.prepare("INSERT INTO paper (subject, series, paper_code) VALUES ('J277','other','J277/01')").run()).meta.last_row_id;
+      const qu = (await db.prepare("INSERT INTO question (paper_id, number, max_marks) VALUES (?, 'B1', 2)").bind(paper).run()).meta.last_row_id;
+      await db.prepare("INSERT INTO question_attempt (question_id, date, conditions, marks_available, marks_awarded, question_type, origin, capture_id) VALUES (?, '2027-01-15T10:30:00.000Z', 'closed_untimed', 2, 2, 'short', 'ai_pending', ?)").bind(qu, captureId).run();
+      return base(u, init);
+    }));
+  };
+
+  it("A stops, does not erase B's drafts, and does not touch the status B holds", async () => {
+    reclaimedByB();
+    await expect(processCapture(env, captureId, request(), deps())).rejects.toThrow(/reclaimed by another run/);
+    expect(await count("question_attempt")).toBe(1); // B's draft only: A wrote nothing and deleted nothing
+    expect((await db.prepare("SELECT number FROM question").all<{ number: string }>()).results.map((r) => r.number)).toContain("B1");
+    expect(await statusOf(captureId)).toBe("processing");
+    expect((await db.prepare("SELECT processing_started_at p FROM capture WHERE id = ?").bind(captureId).first<{ p: string }>())!.p).toBe("2027-01-15T10:30:00.000Z");
+  });
+
+  it("loses the claim after its last draft: refuses to report drafted, and leaves B's status alone", async () => {
+    respond([q({ number: "1", statementCodes: [CODE_A] })]);
+    await db.prepare("CREATE TRIGGER steal AFTER INSERT ON question_attempt BEGIN UPDATE capture SET processing_started_at = '2027-01-15T10:30:00.000Z' WHERE id = NEW.capture_id; END").run();
+    try {
+      await expect(processCapture(env, captureId, request(), deps())).rejects.toThrow(/reclaimed by another run/);
+    } finally {
+      await db.prepare("DROP TRIGGER steal").run();
+    }
+    expect(await statusOf(captureId)).toBe("processing");
+    expect((await db.prepare("SELECT processing_started_at p FROM capture WHERE id = ?").bind(captureId).first<{ p: string }>())!.p).toBe("2027-01-15T10:30:00.000Z");
   });
 });
