@@ -30,11 +30,22 @@ export async function decayAll(db: D1Database, now: Date): Promise<number> {
     const after = applyDecay(before, now, decayIntervalAt(papers, now));
     if (after.state !== before.state) {
       stmts.push(
-        // Guarded on the snapshot's updated_at: a fold that landed since our SELECT has
-        // moved it, and a stale `decayed` must not overwrite that newer row.
+        // Guarded on EVERY field the decision read (state, both anchors) plus the attempt
+        // fields and updated_at. updated_at alone is not enough: a fold's updated_at is
+        // laterIso(stored, attemptDate), so a backdated (late-logged) fold changes state
+        // without moving it, and would be silently overwritten by our stale `decayed`.
+        // `IS` so NULL anchors compare equal.
         db
-          .prepare("UPDATE mastery SET state = ?, updated_at = ? WHERE statement_id = ? AND updated_at = ?")
-          .bind(after.state, after.updatedAt, after.statementId, before.updatedAt),
+          .prepare(
+            `UPDATE mastery SET state = ?, updated_at = ?
+              WHERE statement_id = ? AND state IS ? AND last_correct_at IS ? AND last_timed_correct_at IS ?
+                AND last_attempt_at IS ? AND last_failure_at IS ? AND updated_at IS ?`,
+          )
+          .bind(
+            after.state, after.updatedAt, after.statementId,
+            before.state, before.lastCorrectAt, before.lastTimedCorrectAt,
+            before.lastAttemptAt, before.lastFailureAt, before.updatedAt,
+          ),
       );
     }
   }

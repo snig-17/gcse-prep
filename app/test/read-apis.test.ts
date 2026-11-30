@@ -188,6 +188,26 @@ describe("the nightly decay job", () => {
     expect((await getMastery(db, 1)).lastCorrectAt).toBe(ago(0));
   });
 
+  it("does not overwrite a BACKDATED fold: one dated before updated_at changes state but not updated_at", async () => {
+    await stmt(1, "4BI1");
+    await setMastery(1, "correct", { lastCorrectAt: "2020-01-01T09:00:00.000Z", lastTimedCorrectAt: "2020-01-01T09:00:00.000Z", updatedAt: "2027-01-01T00:00:00.000Z" });
+    // A late-logged failure dated before updated_at: nextState keeps updated_at (laterIso),
+    // clears the timed anchor and demotes to `attempted`.
+    const racing = {
+      prepare: (q: string) => db.prepare(q),
+      batch: async (stmts: D1PreparedStatement[]) => {
+        await db
+          .prepare("UPDATE mastery SET state = 'attempted', last_timed_correct_at = NULL, last_failure_at = '2026-12-20T09:00:00.000Z' WHERE statement_id = 1")
+          .run();
+        return db.batch(stmts);
+      },
+    } as unknown as D1Database;
+    await decayAll(racing, NOW);
+    const r = await getMastery(db, 1);
+    expect(r.state).toBe("attempted");
+    expect(r.updatedAt).toBe("2027-01-01T00:00:00.000Z");
+  });
+
   it("is wired as the Worker's scheduled handler", async () => {
     const mod = (await import("../src/index")).default as any;
     expect(typeof mod.scheduled).toBe("function");
