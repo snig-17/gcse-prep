@@ -141,7 +141,7 @@ git commit -m "spike: prove GoodNotes to R2 transport, record outcome"
 - Consumes: Task 1's `spec_statement` table.
 - Produces: `extractScienceStatements(pdfPath: string, subject: string): SpecStatement[]` where `SpecStatement = { subject, code, text, topicPath, assessedOnPaper1 }`.
 
-The review verified: `pdftotext -layout` plus `/^\s*[0-9]+\.[0-9]+[A-Z]?\s/` yields exactly 176 / 182 / 195, and the `B`/`C`/`P` suffix marks Paper-2-only content (42 / 52 / 46).
+The review verified: `pdftotext -layout` plus `/^\s*[0-9]+\.[0-9]+[A-Z]?\s/` yields exactly 176 / 182 / 195, and the `B`/`C`/`P` suffix marks Paper-2-only content (42 / 52 / 48).
 
 - [ ] **Step 1: Write the failing test**
 
@@ -154,7 +154,7 @@ it("extracts the verified statement counts", () => {
 
 it("flags suffixed statements as Paper-2-only", () => {
   const phys = extractScienceStatements("specs/edexcel-igcse-physics-4PH1-spec.pdf", "4PH1");
-  expect(phys.filter(s => !s.assessedOnPaper1)).toHaveLength(46);
+  expect(phys.filter(s => !s.assessedOnPaper1)).toHaveLength(48);
   expect(phys.find(s => s.code === "1.30P")!.assessedOnPaper1).toBe(false);
 });
 ```

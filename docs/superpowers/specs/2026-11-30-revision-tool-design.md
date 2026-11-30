@@ -170,7 +170,7 @@ coverage advances from ordinary practice without her tagging anything by hand.
 > scheduler rule (§7.5) keeping core content warm to 18 June.
 
 Seed counts, verified by `pdftotext -layout`: Biology **176**, Chemistry
-**182**, Physics **195**; Paper-2-only suffixed statements 42 / 52 / 46.
+**182**, Physics **195**; Paper-2-only suffixed statements 42 / 52 / 48.
 `active = false` carries the History Issue 6 removals, so the tool can say
 *"this is in your textbook and is no longer examinable"*.
 
