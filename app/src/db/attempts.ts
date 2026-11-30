@@ -16,6 +16,7 @@ import {
   type Conditions,
 } from "../domain/mastery";
 import { PAPER2_ASSESSES_ALL, decayIntervalAt, papersFor, paperNumberOf } from "../domain/papers";
+import { readingStatement } from "../domain/calibration";
 import { loadExamPapers } from "./papers";
 import { getMastery, saveMasteryStatement } from "./mastery";
 
@@ -190,6 +191,8 @@ export async function recordAttempt(db: D1Database, raw: AttemptInput): Promise<
   }
   // A pending draft stops here: it is recorded and affects nothing.
   if (input.origin === "manual") {
+    // Her own mark, kept as a reading so calibration can compare it with the model's and the teacher's.
+    await readingStatement(db, id, "self", input.marksAwarded).run();
     await recomputeMastery(db, mergedStatements(input).map((s) => s.statementId));
   }
   return id;
@@ -278,6 +281,10 @@ export async function confirmAttempt(db: D1Database, id: number, edits: Partial<
       )
       .bind(id, questionId, merged.at, merged.conditions, merged.marksAvailable, merged.marksAwarded, merged.questionType),
     ...kids,
+    // The model's draft mark and the student's confirmed mark, side by side. `self` is hers
+    // (after any edit); `ai` is what the model said. Only the self mark is the attempt's mark.
+    readingStatement(db, id, "ai", cur.marksAwarded, true),
+    readingStatement(db, id, "self", merged.marksAwarded, true),
     db.prepare("UPDATE question_attempt SET origin = 'ai_confirmed' WHERE id = ? AND origin = 'ai_pending'").bind(id),
   ]);
   if (results[results.length - 1].meta.changes !== 1) {

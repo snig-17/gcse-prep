@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { runScheduled } from "./cron";
+import { calibration } from "./routes/calibration";
 import { coverage } from "./routes/coverage";
 import { log } from "./routes/log";
 import { today } from "./routes/today";
@@ -19,6 +20,7 @@ app.route("/", upload);
 app.route("/", log);
 app.route("/", today);
 app.route("/", coverage);
+app.route("/", calibration);
 
 export default {
   fetch: app.fetch,
