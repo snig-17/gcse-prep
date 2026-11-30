@@ -16,7 +16,12 @@ export type MasteryRow = {
   lastCorrectAt: string | null;
   /** ISO timestamp anchoring the retention gap; only closed_timed correct attempts set it. */
   lastTimedCorrectAt: string | null;
-  /** Latest closed-book attempt applied by nextState. Never written by applyDecay. */
+  /**
+   * Latest closed-book attempt applied by nextState. Never written by applyDecay.
+   * Callers must supply full ISO timestamps with time-of-day, not date-only values.
+   * Batched per-question attempts from one paper are expected to share an instant
+   * and are treated as concurrent, not late.
+   */
   lastAttemptAt: string | null;
   updatedAt: string;
 };
@@ -76,13 +81,14 @@ export function nextState(current: MasteryRow, attempt: Attempt, retainGapDays: 
   const lastCorrectAt = laterIso(current.lastCorrectAt, atIso);
   const updatedAt = laterIso(current.updatedAt, atIso);
   const lastAttemptAt = laterIso(current.lastAttemptAt, atIso);
-  // A correct attempt dated at or before the last recorded ATTEMPT establishes NO timed
-  // evidence: we cannot tell a genuine late log from evidence predating a failure. This
+  // A correct attempt dated STRICTLY before the last recorded ATTEMPT establishes NO timed
+  // evidence (an attempt at the same instant is concurrent, e.g. one paper's
+  // batch): we cannot tell a genuine late log from evidence predating a failure. This
   // compares against lastAttemptAt, never updatedAt: decay stamps updatedAt, and a paper
   // sat before a decay run but uploaded after it is the normal path, not a late log.
   const late =
     current.lastAttemptAt !== null &&
-    !(attempt.at.getTime() > Date.parse(current.lastAttemptAt));
+    attempt.at.getTime() < Date.parse(current.lastAttemptAt);
 
   if (current.state === "retained") {
     // Passing never demotes. Only a timed pass refreshes the evidence that certified it.
@@ -126,7 +132,8 @@ export function nextState(current: MasteryRow, attempt: Attempt, retainGapDays: 
     state: "correct",
     lastCorrectAt,
     lastTimedCorrectAt: anchorValid ? current.lastTimedCorrectAt : atIso,
-    updatedAt: atIso,
+    lastAttemptAt,
+    updatedAt,
   };
 }
 

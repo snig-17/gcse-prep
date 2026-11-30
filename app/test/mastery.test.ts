@@ -305,11 +305,30 @@ describe("nextState: expired or pre-failure timed evidence cannot be laundered",
     expect(r.lastTimedCorrectAt).toBe(D(8).toISOString());
   });
 
-  it("a timed pass dated at exactly the row's lastAttemptAt counts as late and records no anchor", () => {
+  it("a timed pass dated at exactly lastAttemptAt is concurrent, not late", () => {
     const r = row("attempted", { lastAttemptAt: now.toISOString() });
     const out = nextState(r, timedAt(0), 7);
     expect(out.state).toBe("correct");
-    expect(out.lastTimedCorrectAt).toBeNull();
+    expect(out.lastTimedCorrectAt).toBe(now.toISOString());
+  });
+
+  it("a whole paper: three timed correct attempts sharing one timestamp ALL establish timed evidence", () => {
+    let r = row("unseen");
+    for (let i = 0; i < 3; i++) {
+      r = nextState(r, timedAt(0), 7);
+      expect(r.state).toBe("correct");
+      expect(r.lastTimedCorrectAt).toBe(D(0).toISOString());
+      expect(r.lastAttemptAt).toBe(D(0).toISOString());
+    }
+    // a second timed pass a gap later still promotes
+    expect(nextState(r, timedAt(7), 7).state).toBe("retained");
+  });
+
+  it("a batch sharing a timestamp with a preceding failure does not launder the earlier evidence", () => {
+    let r = nextState(row("unseen"), timedAt(0), 7);
+    r = nextState(r, att({ conditions: "closed_timed", correct: false, at: D(5) }), 7);
+    r = nextState(r, timedAt(3), 7); // strictly before the failure: late
+    expect(r.lastTimedCorrectAt).toBeNull();
   });
 
   it("a late-logged timed pass cannot promote correct to retained", () => {
