@@ -157,3 +157,38 @@ describe("end to end: Today -> record -> coverage", () => {
     expect((await postJson("/api/attempts", { statementId: item.statementId, correct: true, conditions: "open" })).status).toBe(400);
   });
 });
+
+// A Drill card is the one Today action whose attempt moves no mastery state by design, so it is
+// also the one that could still have left the queue frozen. It must change too.
+describe("end to end: a drill she records stops being served", () => {
+  it("recording the drill clears the cluster the card was built on", async () => {
+    await getJson("/api/coverage");
+    const [a] = await bioCodes(1);
+    const captureId = await uploadFixtureScript();
+    mockDiagnosis([
+      { number: "1", marksAvailable: 3, marksAwarded: 0, statementCodes: [a],
+        markPoints: Array.from({ length: 3 }, (_, i) => ({ text: `point ${i + 1}`, statementCode: a, errorCategory: "sig_figs" })),
+        losses: [
+          { statementCode: a, errorCategory: "sig_figs" },
+          { statementCode: a, errorCategory: "sig_figs" },
+          { statementCode: a, errorCategory: "sig_figs" },
+        ] },
+    ]);
+    await postJson(`/api/captures/${captureId}/process`, { paperCode: "4BI1/1B", series: "2024-06", markSchemeText: "ms" });
+    const [d] = await getJson("/api/pending");
+    // She ticks nothing: all three marks lost, the same way three times.
+    await postJson(`/api/pending/${d.id}/confirm`, { edits: buildConfirmEdits(d, [false, false, false]) });
+
+    const statementId = d.statements[0].statementId;
+    const itemFor = async () => (await getJson("/api/today?minutes=600")).items.find((i: any) => i.statementId === statementId);
+    const drill = await itemFor();
+    expect(drill.action).toBe("drill");
+    expect(drill.reason).toMatch(/sig figs, 3 in the last \d+ days/);
+
+    const html = todayItemHtml(drill);
+    expect(html).toMatch(/data-conditions="timed"/);
+    const r = await postJson("/api/attempts", { statementId, correct: true, conditions: "timed" });
+    expect(r.status).toBe(201);
+    expect((await itemFor())?.action).not.toBe("drill");
+  });
+});

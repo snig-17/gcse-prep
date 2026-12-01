@@ -83,9 +83,15 @@ async function loadStatementStates(db: D1Database, now: Date): Promise<Statement
  * wrong the same way (sig figs, 3 recent)"):
  *  1. TIME: only losses inside ERROR_WINDOW_DAYS count, which is the window the reason string
  *     names, so "3 in the last 21 days" is a checkable statement rather than a figure of speech.
- *  2. SUPERSESSION: a loss at or before the statement's last CLOSED-BOOK CORRECT attempt is
- *     answered history. `mastery.last_correct_at` is exactly that instant (timed or untimed), so
- *     once she gets the statement right closed-book, its older losses stop driving a drill.
+ *  2. SUPERSESSION: a loss at or before the last attempt she got RIGHT on that statement is
+ *     answered history. Any condition counts, deliberately: a cluster is not a claim about
+ *     retention (which needs closed_timed and is the mastery state's job), it is a claim that she
+ *     keeps making one error, and the losses that build it are counted from attempts of every
+ *     condition too. An attempt where she did not make that error, after the last one where she
+ *     did, falsifies the claim. It is also what lets a Drill card change the queue: the drill
+ *     action records a `timed` attempt (design 7.3), which moves no mastery state by design, so a
+ *     closed-book-only rule here would leave the drill card standing for the whole window however
+ *     many times she did it.
  */
 async function recentErrorsByStatement(db: D1Database, now: Date, limit = 10): Promise<Map<number, string[]>> {
   const since = new Date(now.getTime() - ERROR_WINDOW_DAYS * MS_PER_DAY).toISOString();
@@ -97,10 +103,15 @@ async function recentErrorsByStatement(db: D1Database, now: Date, limit = 10): P
            FROM mark_loss ml
            JOIN question_attempt qa ON qa.id = ml.question_attempt_id
            JOIN error_category ec ON ec.id = ml.error_category_id
-           LEFT JOIN mastery m ON m.statement_id = ml.statement_id
+           LEFT JOIN (
+             SELECT s.statement_id AS sid, MAX(qa2.date) AS last_right
+               FROM attempt_statement s JOIN question_attempt qa2 ON qa2.id = s.question_attempt_id
+              WHERE s.correct = 1 AND qa2.origin <> 'ai_pending'
+              GROUP BY s.statement_id
+           ) r ON r.sid = ml.statement_id
           WHERE ml.statement_id IS NOT NULL AND qa.origin <> 'ai_pending'
             AND qa.date >= ?2
-            AND (m.last_correct_at IS NULL OR qa.date > m.last_correct_at)
+            AND (r.last_right IS NULL OR qa.date > r.last_right)
        ) WHERE rn <= ?1 ORDER BY statement_id, rn`,
     )
     .bind(limit, since)

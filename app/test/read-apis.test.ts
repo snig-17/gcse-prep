@@ -505,3 +505,39 @@ describe("error clusters expire", () => {
     expect(a.action).toBe(b.action);
   });
 });
+
+// The Drill card's own record control writes a `timed` attempt (design 7.3's table), which moves
+// no mastery state by design. If only closed-book attempts cleared a cluster, the drill card would
+// stand for the whole window however many times she did it - Critical 1's dead queue again, in one
+// card. A cluster is a claim about a recurring error, and the losses that build it are counted from
+// attempts of every condition, so an attempt she got right under any condition can falsify it.
+describe("a drill she has done stops being drilled", () => {
+  const lossAttempt = (statementId: number, at: string) =>
+    attempt({
+      at, marksAvailable: 3, marksAwarded: 0, conditions: "closed_untimed", origin: "manual",
+      losses: [
+        { statementId, errorCategory: "sig_figs" },
+        { statementId, errorCategory: "sig_figs" },
+        { statementId, errorCategory: "sig_figs" },
+      ],
+    });
+  it("a correct TIMED attempt after the losses clears the cluster", async () => {
+    await stmt(1, "4BI1");
+    await recordAttempt(db, lossAttempt(1, ago(3)));
+    const drill = (await computeToday(db, NOW, 600)).items.find((i) => i.statementId === 1)!;
+    expect(drill.action).toBe("drill"); // positive control
+    await recordAttempt(db, attempt({ statementId: 1, correct: true, at: ago(2), conditions: "timed", marksAvailable: 1, marksAwarded: 1 }));
+    const after = (await computeToday(db, NOW, 600)).items.find((i) => i.statementId === 1)!;
+    expect(after.action).not.toBe("drill");
+    // ...and the statement has NOT been credited with knowing anything: `timed` is not evidence.
+    expect(await stateOf(1)).toBe("attempted");
+  });
+
+  it("but getting it wrong again rebuilds it", async () => {
+    await stmt(1, "4BI1");
+    await recordAttempt(db, lossAttempt(1, ago(6)));
+    await recordAttempt(db, attempt({ statementId: 1, correct: true, at: ago(5), conditions: "timed", marksAvailable: 1, marksAwarded: 1 }));
+    await recordAttempt(db, lossAttempt(1, ago(2)));
+    expect((await computeToday(db, NOW, 600)).items.find((i) => i.statementId === 1)!.action).toBe("drill");
+  });
+});
