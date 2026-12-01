@@ -59,16 +59,26 @@ instruction of this checklist even though the app is fine. Run the two projects 
 `npx wrangler deploy --dry-run --outdir /tmp/dry` must print the three bindings (`DB`, `SCRIPTS`, `ASSETS`) and
 exit without error.
 
-### 3. Create the database and bucket, and put the real `database_id` in
+### 3. Create the database and bucket
+
+**The D1 database is DONE** (2026-12-01, on the owner's Cloudflare account). `gcse-revision`
+exists as `8143c49b-e018-40f3-a20e-0490f963e01b`, that id is committed in `app/wrangler.jsonc`, and **step 5's
+migrations are already applied** — all 11, recorded in wrangler's own `d1_migrations` table, so
+`wrangler d1 migrations apply` will correctly report nothing to do. Step 5's table-list verification was run and
+matches. Skip to the bucket.
+
+The bucket is **not** done, and cannot be from an API session:
 ```
-npx wrangler d1 create gcse-revision        # prints a database_id
 npx wrangler r2 bucket create gcse-scripts
 ```
-Edit `app/wrangler.jsonc`: replace `"database_id": "local-placeholder"` with the printed id and commit it (the id is
-not a secret).
+R2 answers `Please enable R2 through the Cloudflare Dashboard` (error 10042) until R2 is switched on once in the
+dashboard (R2 > Overview), which needs a payment method on the account even to use the free tier. Do that first, then
+the command above. **Without the bucket there is nowhere to put an uploaded paper and `wrangler deploy` fails on the
+`SCRIPTS` binding**, so this blocks everything after it.
 
-**Verify:** `grep -n local-placeholder app/wrangler.jsonc` prints nothing. **A deploy with the placeholder fails or
-points at nothing; do not continue until this is clean.**
+**Verify:** `npx wrangler r2 bucket list` includes `gcse-scripts`, and `grep -n local-placeholder app/wrangler.jsonc`
+prints nothing. **A deploy with the placeholder fails or points at nothing.** (`test/deploy.test.ts` now pins the
+committed id to a real uuid shape, so a revert to the placeholder fails the suite.)
 
 ### 4. Set the three secrets
 ```

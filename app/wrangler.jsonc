@@ -23,7 +23,7 @@
       "binding": "DB",
       "database_name": "gcse-revision",
       // REPLACE with the id printed by `npx wrangler d1 create gcse-revision` (docs/deploy.md step 3).
-      "database_id": "local-placeholder",
+      "database_id": "8143c49b-e018-40f3-a20e-0490f963e01b",
       "migrations_dir": "migrations"
     }
   ],

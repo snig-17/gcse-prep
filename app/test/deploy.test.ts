@@ -24,9 +24,16 @@ describe("wrangler.jsonc", () => {
     expect(json.workers_dev).toBe(false);
     expect(json.preview_urls).toBe(false);
   });
-  it("the doc tells the owner to replace the database_id placeholder", () => {
-    expect(json.d1_databases[0].database_id).toBe("local-placeholder"); // the owner replaces it (deploy.md step 3)
-    expect(deployDoc).toContain("local-placeholder");
+  // This assertion INVERTED once the database was really created (2026-12-01). It used to require
+  // the placeholder to be present and deploy.md to tell the owner to replace it. The remote D1
+  // database now exists and its id is committed, so the invariant that protects a deploy is the
+  // opposite one: the id must be a real D1 uuid and must never fall back to the placeholder, which
+  // deploys cleanly and points at nothing. Keeping the old assertion would have required reverting a
+  // real resource to satisfy a test about not having one.
+  it("the database_id is a real D1 uuid, never the placeholder", () => {
+    expect(json.d1_databases[0].database_id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+    expect(json.d1_databases[0].database_id).not.toBe("local-placeholder");
+    expect(json.d1_databases[0].database_name).toBe("gcse-revision");
   });
 });
 
