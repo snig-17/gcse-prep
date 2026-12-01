@@ -225,15 +225,29 @@ async function childStatements(
  * accumulate as attempts on one question rather than inventing a question each time.
  */
 export const SELF_TEST_SERIES = "self-test";
-/** Conditions a self-test may claim. `open` is not evidence of anything, so it is not offered. */
-const SELF_TEST_CONDITIONS: Conditions[] = ["closed_untimed", "closed_timed", "timed"];
+/**
+ * Conditions a self-test may claim (spec 7.3a names exactly these two: `closed_untimed`, and
+ * `timed` for a drill).
+ *
+ * `closed_timed` IS NOT HERE, and this list is the boundary, not a view preference. A self-test
+ * is a button press: there is no script, no mark scheme and no clock behind it. `closed_timed` is
+ * the one condition that can certify `retained` (domain/mastery.ts), so allowing it here made two
+ * button presses a week apart enough to tell her a topic was exam-ready. §7.3's "scheduled paper"
+ * row reaches the database the only way it honestly can: she sits the paper under time and uploads
+ * the script, and the diagnosis records it (routes/capture.ts). Nothing self-declared may ever
+ * reach `retained`; test/e2e.test.ts asserts no sequence of self-tests can.
+ */
+const SELF_TEST_CONDITIONS: Conditions[] = ["closed_untimed", "timed"];
 
 export type SelfTestInput = {
   statementId: number;
   correct: boolean;
-  /** Defaults to closed_untimed: the condition most of her work happens under (spec 7.3). */
+  /**
+   * Defaults to closed_untimed: the condition most of her work happens under (spec 7.3).
+   * `closed_timed` is refused outright - see SELF_TEST_CONDITIONS.
+   */
   conditions?: Conditions;
-  /** Full ISO; defaults to now. */
+  /** Full ISO; defaults to now. Never in the future: validate() bounds it. */
   at?: string;
 };
 
@@ -241,7 +255,13 @@ export async function recordSelfTest(db: D1Database, input: SelfTestInput): Prom
   if (!Number.isInteger(input.statementId)) throw new ValidationError("statementId must be an integer");
   if (typeof input.correct !== "boolean") throw new ValidationError("correct must be true or false");
   const conditions = input.conditions ?? "closed_untimed";
-  if (!SELF_TEST_CONDITIONS.includes(conditions)) throw new ValidationError("invalid conditions for a self-test");
+  if (!SELF_TEST_CONDITIONS.includes(conditions)) {
+    throw new ValidationError(
+      conditions === "closed_timed"
+        ? "a self-test cannot be closed_timed: only a timed paper you sat and uploaded can count towards retained"
+        : "invalid conditions for a self-test",
+    );
+  }
   const st = await db
     .prepare("SELECT subject, code FROM spec_statement WHERE id = ? AND active = 1")
     .bind(input.statementId)

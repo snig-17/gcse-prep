@@ -63,7 +63,12 @@ export const ESTIMATED_MINUTES: Readonly<Record<Action, number>> = {
   learn: 15,
   retrieve: 5,
   drill: 10,
-  paper: 8, // a timed closed-book check on one statement's worth of questions
+  // One statement's worth of questions inside a timed paper, at roughly exam rate. It is a SHARE
+  // of a paper she sits on paper and uploads (§7.3's "scheduled paper" row), NOT the cost of
+  // declaring she did it: a `paper` card carries no record button, only a link to the Log screen,
+  // and `closed_timed` cannot be self-declared at all (db/attempts.ts SELF_TEST_CONDITIONS).
+  // Several `paper` items in one day therefore describe ONE sitting that covers them.
+  paper: 8,
 };
 
 // ---- Types ----
@@ -244,7 +249,9 @@ function describe(s: ScoredInput, now: Date, interval: number): Pick<QueueItem, 
     case "attempted":
       return { action: "retrieve", reason: "Attempted but not yet answered correctly from memory" };
     case "correct":
-      return { action: "paper", reason: "Right so far, but only a timed closed-book check will make it count as retained" };
+      // `paper` is an upload, not a button: the card links to the Log screen, because only a
+      // paper she sat under time and uploaded can be closed_timed evidence.
+      return { action: "paper", reason: "Right so far, but only a timed closed-book paper you sit and upload will make it count as retained" };
     case "retained":
       return { action: "paper", reason: "Retained earlier: due a timed spot-check to keep it that way" };
     case "decayed": {

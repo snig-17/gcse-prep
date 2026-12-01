@@ -266,14 +266,12 @@ describe("spec 7.3a: every Today card can record what she did", () => {
   });
 
   it("writes the condition its action means, and says so in words", () => {
-    expect(ACTION_CONDITIONS).toEqual({ learn: "closed_untimed", retrieve: "closed_untimed", drill: "timed", paper: "closed_timed" });
+    // §7.3a names exactly two conditions. `closed_timed` is not one of them and is not here:
+    // see the CRITICAL block below.
+    expect(ACTION_CONDITIONS).toEqual({ learn: "closed_untimed", retrieve: "closed_untimed", drill: "timed" });
     expect(todayItemHtml(item({ action: "learn" }))).toMatch(/data-conditions="closed_untimed"/);
     expect(todayItemHtml(item({ action: "retrieve" }))).toMatch(/data-conditions="closed_untimed"/);
     expect(todayItemHtml(item({ action: "drill" }))).toMatch(/data-conditions="timed"/);
-    // a timed check is the only action that can certify `retained`, so the card must not be coy
-    const paper = todayItemHtml(item({ action: "paper" }));
-    expect(paper).toMatch(/data-conditions="closed_timed"/);
-    expect(paper).toMatch(/closed book, under time/);
   });
 
   it("the control has no score field: the attempt is one statement, right or wrong", () => {
@@ -281,16 +279,57 @@ describe("spec 7.3a: every Today card can record what she did", () => {
     expect(html).not.toMatch(/<input|<select|<textarea|contenteditable/i);
   });
 
-  it("every item the queue can produce gets a control", () => {
-    for (const action of ["learn", "retrieve", "drill", "paper"]) {
+  it("every item the queue can produce can be acted on", () => {
+    for (const action of ["learn", "retrieve", "drill"]) {
       expect(todayHtml({ capacityMinutes: 60, items: [item({ action })] })).toMatch(/data-statement="43"/);
     }
+    // a paper is acted on by uploading it, so its card carries a link, not a button
+    expect(todayHtml({ capacityMinutes: 60, items: [item({ action: "paper" })] })).toMatch(/href="#log"/);
   });
 
   it("app.js posts it to the existing attempts endpoint and reloads the queue", () => {
     expect(appJs).toMatch(/post\("\/api\/attempts"/);
     expect(appJs).toMatch(/statementId: Number\(btn\.dataset\.statement\)/);
     expect(appJs).toMatch(/loadToday\(\)/);
+  });
+});
+
+// ---- CRITICAL (open finding 1): a button press must not be able to certify exam-readiness ----
+// The `paper` card used to write `closed_timed` - the ONE condition that can reach `retained` -
+// from a button press, and describe() serves `paper` to every statement in state `correct`, so
+// the tool's own promoted route from `correct` to `retained` for all 642 statements was two
+// self-declarations. Its §7.3 action is an upload; the card must offer that and nothing else.
+// (The boundary refusal is in test/attempts.test.ts and test/e2e.test.ts: this is the view.)
+describe("spec 7.3a: no Today card can self-declare a timed closed-book check", () => {
+  const item = (o: Record<string, unknown> = {}) => ({
+    statementId: 43, action: "paper", reason: "Right so far", estimatedMinutes: 8,
+    subject: "4BI1", code: "1.1", text: "Characteristics of living organisms", topicPath: "x", ...o,
+  });
+
+  it("offers no record button at all on a paper card", () => {
+    const html = todayItemHtml(item());
+    expect(html).not.toMatch(/<button/);
+    expect(html).not.toMatch(/Tested myself/);
+  });
+
+  it("sends her to the Log screen to upload the script she sat", () => {
+    const html = todayItemHtml(item());
+    expect(html).toMatch(/href="#log"/);
+    expect(html).toMatch(/upload the script with its mark scheme/);
+    expect(html).toMatch(/cannot be recorded by pressing a button/);
+  });
+
+  it("no Today card carries closed_timed, whatever the action", () => {
+    for (const action of ["learn", "retrieve", "drill", "paper", "something-new"]) {
+      expect(todayItemHtml(item({ action }))).not.toMatch(/closed_timed/);
+    }
+  });
+
+  it("an action the view does not know gets the upload link, never a default condition", () => {
+    // The old fallback was `?? "closed_untimed"`, so a new action silently got a button.
+    const html = todayItemHtml(item({ action: "future-action" }));
+    expect(html).not.toMatch(/<button/);
+    expect(html).toMatch(/href="#log"/);
   });
 });
 

@@ -258,19 +258,42 @@ const ACTION_LABELS = { learn: "Learn", retrieve: "Retrieve", drill: "Drill", pa
  * 7.3a's record control). Without this the queue could never change: three of the four actions
  * had no way to write an attempt at all, so `unseen` only ever moved by uploading a past paper.
  *
- * `paper` records closed_timed because that action IS a timed closed-book check; it is the only
- * condition that can certify `retained`, so the card must say so in as many words.
+ * THREE actions, not four. §7.3a names exactly two conditions - `closed_untimed`, and `timed`
+ * for a drill - and a `paper` card used to write `closed_timed` from a button press. Since
+ * `closed_timed` is the only condition that can certify `retained`, that made the tool's own
+ * promoted route from `correct` to `retained` two self-declarations: no script, no mark scheme,
+ * no clock. A `paper` card therefore gets NO record button (see paperUploadHtml); its §7.3
+ * action is an upload, and db/attempts.ts refuses a self-declared `closed_timed` at the boundary
+ * so no client can write one whatever this view offers.
  */
-export const ACTION_CONDITIONS = { learn: "closed_untimed", retrieve: "closed_untimed", drill: "timed", paper: "closed_timed" };
+export const ACTION_CONDITIONS = { learn: "closed_untimed", retrieve: "closed_untimed", drill: "timed" };
 const CONDITION_WORDS = {
   closed_untimed: "closed book, no notes",
-  closed_timed: "closed book, under time",
   timed: "under time",
 };
 
-/** The record control: two buttons, no score field. The condition is fixed by the action. */
+/**
+ * What a `paper` card offers instead of a button: the Log screen. A timed closed-book check is
+ * the only evidence that can make a statement count as retained, and a button press is not one -
+ * it reaches the database through an uploaded script with its mark scheme, diagnosed.
+ */
+export function paperUploadHtml() {
+  return `<div class="record paper-upload">
+  <p class="muted small">Sit this under time, closed book, on paper. A timed check is the only thing that can make a
+  statement count as retained, so it cannot be recorded by pressing a button: upload the script with its mark scheme
+  and the marking will record it.</p>
+  <a class="to-log" href="#log">Log the paper you sat</a>
+</div>`;
+}
+
+/**
+ * The record control: two buttons, no score field. The condition is fixed by the action, and an
+ * action with no condition of its own (a `paper`) gets the upload link rather than a button -
+ * never a default condition, which is how a button press came to claim a timed paper.
+ */
 export function recordControlHtml(item) {
-  const conditions = ACTION_CONDITIONS[item.action] ?? "closed_untimed";
+  const conditions = ACTION_CONDITIONS[item.action];
+  if (!conditions) return paperUploadHtml();
   const attrs = (ok) =>
     `data-statement="${esc(item.statementId)}" data-conditions="${esc(conditions)}" data-correct="${ok ? "1" : "0"}"`;
   return `<div class="record">

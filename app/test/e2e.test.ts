@@ -192,3 +192,76 @@ describe("end to end: a drill she records stops being served", () => {
     expect((await itemFor())?.action).not.toBe("drill");
   });
 });
+
+// ---- CRITICAL (open finding 1): no self-test can certify exam-readiness ----
+// A `paper` Today card used to write `closed_timed` from a button press, and `closed_timed` is the
+// only condition that can reach `retained`. One press moved a statement to `correct`; a second
+// press 7 days later reached `retained` - no script, no mark scheme, no clock. The invariant this
+// tool's one claim rests on is that only a timed closed-book answer, twice, a gap apart, can
+// certify retention, so the refusal lives at the boundary and not in the view.
+describe("end to end: no sequence of self-tests can reach retained", () => {
+  const stateOf = (statementId: number) =>
+    env.DB.prepare("SELECT state, last_timed_correct_at AS anchor FROM mastery WHERE statement_id = ?")
+      .bind(statementId)
+      .first<{ state: string; anchor: string | null }>();
+
+  it("refuses a closed_timed self-test outright, on the only shape that carries no paper", async () => {
+    await getJson("/api/coverage");
+    const item = (await getJson("/api/today?minutes=60")).items[0];
+    const r = await postJson("/api/attempts", { statementId: item.statementId, correct: true, conditions: "closed_timed" });
+    expect(r.status).toBe(400);
+    expect((await r.json<any>()).error).toMatch(/cannot be closed_timed/);
+    expect(await stateOf(item.statementId)).toBeNull(); // nothing was written at all
+  });
+
+  it("NO sequence of self-tests reaches retained, whatever conditions the client claims", async () => {
+    await getJson("/api/coverage");
+    const item = (await getJson("/api/today?minutes=60")).items[0];
+    const id = item.statementId;
+    // Every condition the vocabulary has, not merely the ones currently allowed: the property is
+    // "a self-test cannot certify retention", so the test must not be parameterised by the list
+    // under test. Refusals are expected and fine; what must never happen is `retained`.
+    const conditions = ["closed_timed", "closed_untimed", "timed", "open"];
+    // Spaced over four months, every pair far more than the 7-day retention gap apart. Two
+    // closed_timed presses a gap apart is exactly the sequence that used to certify.
+    const days = [120, 100, 80, 60, 40, 20, 10, 5, 3, 2, 1, 0];
+    let accepted = 0;
+    for (const [i, d] of days.entries()) {
+      const at = new Date(Date.now() - d * 86_400_000).toISOString();
+      const c = conditions[i % conditions.length];
+      const r = await postJson("/api/attempts", { statementId: id, correct: true, conditions: c, at });
+      expect([201, 400], `self-test ${i + 1} (${c})`).toContain(r.status);
+      if (r.status === 201) accepted++;
+      const row = await stateOf(id);
+      if (!row) continue;
+      expect(row.state, `after self-test ${i + 1} (${c})`).not.toBe("retained");
+      expect(row.anchor, `a self-test must never set the timed anchor (${c})`).toBeNull();
+    }
+    expect(accepted, "the honest conditions must still be recordable").toBeGreaterThan(0);
+    expect((await stateOf(id))!.state).toBe("correct");
+    // And nothing in the read model claims retention for this subject either.
+    expect((await getJson("/api/coverage"))[item.subject].retained).toBe(0);
+  });
+
+  it("a timed paper she actually sat and uploaded is still the route to retained", async () => {
+    // The fix must not close the honest route: the same statement, twice under time, through the
+    // upload path, reaches `retained`.
+    await getJson("/api/coverage");
+    const [a] = await bioCodes(1);
+    // Two real sittings, 20 days apart and both in the past: the retention gap is 7 days.
+    const sittings = [30, 10].map((d) => new Date(Date.now() - d * 86_400_000).toISOString());
+    for (const satAt of sittings) {
+      const captureId = await uploadFixtureScript();
+      mockDiagnosis([{ number: "1", marksAvailable: 2, marksAwarded: 2, statementCodes: [a] }]);
+      const proc = await postJson(`/api/captures/${captureId}/process`, {
+        paperCode: "4BI1/1B", series: "2024-06", markSchemeText: "ms", conditions: "closed_timed", satAt,
+      });
+      expect(proc.status).toBe(200);
+      const [d] = await getJson("/api/pending");
+      const r = await postJson(`/api/pending/${d.id}/confirm`, { edits: buildConfirmEdits(d, [true, true]) });
+      expect(r.status).toBe(200);
+    }
+    const statementId = (await env.DB.prepare("SELECT id FROM spec_statement WHERE code = ?").bind(a).first<{ id: number }>())!.id;
+    expect((await stateOf(statementId))!.state).toBe("retained");
+  });
+});
