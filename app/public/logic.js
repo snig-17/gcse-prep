@@ -153,12 +153,40 @@ export const noticesHtml = (result) => captureNotices(result).map((n) => `<p cla
 // ---- Today -------------------------------------------------------------------------------------
 const ACTION_LABELS = { learn: "Learn", retrieve: "Retrieve", drill: "Drill", paper: "Timed check" };
 
+/**
+ * What each Today action RECORDS when she says she tested herself (design 7.3's table, with
+ * 7.3a's record control). Without this the queue could never change: three of the four actions
+ * had no way to write an attempt at all, so `unseen` only ever moved by uploading a past paper.
+ *
+ * `paper` records closed_timed because that action IS a timed closed-book check; it is the only
+ * condition that can certify `retained`, so the card must say so in as many words.
+ */
+export const ACTION_CONDITIONS = { learn: "closed_untimed", retrieve: "closed_untimed", drill: "timed", paper: "closed_timed" };
+const CONDITION_WORDS = {
+  closed_untimed: "closed book, no notes",
+  closed_timed: "closed book, under time",
+  timed: "under time",
+};
+
+/** The record control: two buttons, no score field. The condition is fixed by the action. */
+export function recordControlHtml(item) {
+  const conditions = ACTION_CONDITIONS[item.action] ?? "closed_untimed";
+  const attrs = (ok) =>
+    `data-statement="${esc(item.statementId)}" data-conditions="${esc(conditions)}" data-correct="${ok ? "1" : "0"}"`;
+  return `<div class="record">
+  <p class="muted small">Record it as you did it: ${esc(CONDITION_WORDS[conditions])}.</p>
+  <button type="button" class="record-right" ${attrs(true)}>Tested myself — got it right</button>
+  <button type="button" class="record-wrong secondary" ${attrs(false)}>Tested myself — got it wrong</button>
+</div>`;
+}
+
 export function todayItemHtml(item) {
-  return `<li class="item action-${esc(item.action)}">
+  return `<li class="item action-${esc(item.action)}" data-statement="${esc(item.statementId)}">
   <div class="row"><span class="badge">${esc(ACTION_LABELS[item.action] ?? item.action)}</span><span class="muted">${esc(item.subject)} · about ${esc(item.estimatedMinutes)} min</span></div>
   <p class="what"><span class="code">${esc(item.code)}</span> ${esc(item.text)}</p>
   <p class="why">${esc(item.reason)}</p>
   ${item.datesUnverified ? `<p class="warn">Exam date unconfirmed: how soon this is due is a guess.</p>` : ""}
+  ${recordControlHtml(item)}
 </li>`;
 }
 
@@ -251,8 +279,8 @@ export function escalationsHtml(list) {
 // available, and offered only for CONFIRMED answers (the server refuses drafts too).
 export function teacherMarkHtml(a) {
   const done = a.teacherMarks !== null && a.teacherMarks !== undefined;
-  return `<li class="answer" data-attempt="${esc(a.attemptId)}">
-  <div>Answer ${esc(a.attemptId)}: Q${esc(a.questionNumber)}, ${esc(a.paperCode)} ${esc(a.series)} <span class="muted">(${fmtDate(a.date)}, you wrote ${esc(a.selfMarks)} of ${esc(a.marksAvailable)})</span></div>
+  return `<li class="answer${a.escalated ? " escalated" : ""}" data-attempt="${esc(a.attemptId)}">
+  <div>${a.escalated ? `<span class="tag">Take to your teacher</span> ` : ""}Answer ${esc(a.attemptId)}: Q${esc(a.questionNumber)}, ${esc(a.paperCode)} ${esc(a.series)} <span class="muted">(${fmtDate(a.date)}, you wrote ${esc(a.selfMarks)} of ${esc(a.marksAvailable)})</span></div>
   <label class="teacher">Teacher's mark
     <input type="number" class="teacher-mark" inputmode="numeric" min="0" max="${esc(a.marksAvailable)}" step="1" data-attempt="${esc(a.attemptId)}" value="${done ? esc(a.teacherMarks) : ""}"> of ${esc(a.marksAvailable)}</label>
   <button type="button" class="save-teacher secondary" data-attempt="${esc(a.attemptId)}">${done ? "Update" : "Save"}</button>

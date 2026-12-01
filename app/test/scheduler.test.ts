@@ -325,3 +325,42 @@ describe("error clusters", () => {
     expect(i.reason).toMatch(/unit conversion/);
   });
 });
+
+// ---- CRITICAL 1 (final review): a queue that is byte-identical two days running reads as broken ----
+describe("tie rotation (spec 7.3a)", () => {
+  // 10 unseen statements, identical in every scoring input, and a 45-minute budget: only three
+  // of them fit, so WHICH three is decided purely by the tie-break.
+  const tied = (): ScoredInput[] => Array.from({ length: 10 }, (_, i) => stmt({ statementId: 100 + i }));
+  const idsOn = (day: Date, inputs = tied()) => buildQueue(inputs, 45, day).map((i) => i.statementId);
+
+  it("serves a different set of tied statements on consecutive days", () => {
+    const d0 = idsOn(now);
+    const d1 = idsOn(new Date(now.getTime() + DAY));
+    const d2 = idsOn(new Date(now.getTime() + 2 * DAY));
+    expect(d0).toHaveLength(3);
+    // Not byte-identical two days running, and not a three-day loop either.
+    expect(d1).not.toEqual(d0);
+    expect(d2).not.toEqual(d0);
+    expect(d2).not.toEqual(d1);
+  });
+
+  it("rotates over a fortnight without parking any statement permanently", () => {
+    const seen = new Set<number>();
+    for (let d = 0; d < 14; d++) for (const id of idsOn(new Date(now.getTime() + d * DAY))) seen.add(id);
+    expect(seen.size).toBe(10);
+  });
+
+  it("is stable WITHIN a day: the same request twice gives the same queue", () => {
+    const morning = new Date("2027-03-01T07:00:00.000Z");
+    const evening = new Date("2027-03-01T22:30:00.000Z");
+    expect(idsOn(evening)).toEqual(idsOn(morning));
+  });
+
+  it("rotates ties only: a higher score still outranks everything", () => {
+    for (let d = 0; d < 14; d++) {
+      const day = new Date(now.getTime() + d * DAY);
+      const q = buildQueue([...tied(), BAD], 45, day);
+      expect(q[0].statementId).toBe(BAD.statementId);
+    }
+  });
+});

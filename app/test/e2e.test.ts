@@ -2,7 +2,7 @@
 // Nothing is seeded by the test: production seeding must populate an empty database itself.
 import { SELF, env } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { buildConfirmEdits } from "../public/logic.js";
+import { buildConfirmEdits, todayItemHtml } from "../public/logic.js";
 import { mockDiagnosis } from "./helpers/claude-mock";
 
 const TABLES = ["draft_mark_point", "mark_loss", "mark_reading", "attempt_statement", "question_attempt", "question", "paper", "mastery", "capture", "error_category", "exam_paper", "spec_statement"];
@@ -89,5 +89,71 @@ describe("end to end", () => {
     expect(rej.status).toBe(200);
     expect(await getJson("/api/pending")).toEqual([]);
     expect(await getJson("/api/coverage")).toEqual(before);
+  });
+});
+
+// ---- CRITICAL 1 (final review): the Today screen must be able to record its own actions ----
+// Mirrors the upload -> confirm -> coverage walk above, for the three actions that are not an
+// upload. Before the fix a Today card was text with no control, so `unseen` could only move by
+// uploading a past paper with its mark scheme - 642 times - and the queue never rotated.
+describe("end to end: Today -> record -> coverage", () => {
+  it("recording a self-test from a Today card moves the statement out of unseen", async () => {
+    const before = await getJson("/api/coverage");
+    const today = await getJson("/api/today?minutes=60");
+    expect(today.items.length).toBeGreaterThan(0);
+
+    const item = today.items[0];
+    // The card's own control carries everything the POST needs: no paper, no typed score.
+    const html = todayItemHtml(item);
+    expect(html).toMatch(/Tested myself — got it right/);
+    const right = /<button[^>]*class="record-right"[^>]*>/.exec(html)![0];
+    const attr = (n: string) => new RegExp(`data-${n}="([^"]*)"`).exec(right)![1];
+    expect(Number(attr("statement"))).toBe(item.statementId);
+
+    const r = await postJson("/api/attempts", {
+      statementId: Number(attr("statement")),
+      correct: attr("correct") === "1",
+      conditions: attr("conditions"),
+    });
+    expect(r.status).toBe(201);
+
+    const after = await getJson("/api/coverage");
+    expect(after[item.subject].unseen).toBe(before[item.subject].unseen - 1);
+    expect(after[item.subject].started).toBe(before[item.subject].started + 1);
+  });
+
+  it("a wrong self-test is evidence too: attempted, not unseen, and no invented error cluster", async () => {
+    const today = await getJson("/api/today?minutes=60");
+    const item = today.items.find((i: any) => i.action === "learn")!;
+    const r = await postJson("/api/attempts", { statementId: item.statementId, correct: false, conditions: "closed_untimed" });
+    expect(r.status).toBe(201);
+    const cov = await getJson("/api/coverage");
+    expect(cov[item.subject].attempted).toBeGreaterThanOrEqual(1);
+    const next = await getJson("/api/today?minutes=60");
+    const again = next.items.find((i: any) => i.statementId === item.statementId);
+    if (again) expect(again.action).not.toBe("drill"); // no mark scheme, so no error category to invent
+  });
+
+  it("the queue she is served actually changes after she works through it", async () => {
+    const first = (await getJson("/api/today?minutes=60")).items;
+    for (const i of first) {
+      const r = await postJson("/api/attempts", { statementId: i.statementId, correct: true, conditions: "closed_untimed" });
+      expect(r.status).toBe(201);
+    }
+    const second = (await getJson("/api/today?minutes=60")).items;
+    expect(second.map((i: any) => i.statementId)).not.toEqual(first.map((i: any) => i.statementId));
+  });
+
+  it("self-tests never reach the teacher-mark list, where they would push real answers off the page", async () => {
+    const item = (await getJson("/api/today?minutes=60")).items[0];
+    await postJson("/api/attempts", { statementId: item.statementId, correct: true, conditions: "closed_untimed" });
+    expect(await getJson("/api/answers")).toEqual([]);
+  });
+
+  it("refuses a self-test it cannot attribute, and never invents a statement", async () => {
+    expect((await postJson("/api/attempts", { statementId: 999999, correct: true })).status).toBe(400);
+    expect((await postJson("/api/attempts", { statementId: 1, correct: "yes" })).status).toBe(400);
+    const item = (await getJson("/api/today?minutes=60")).items[0];
+    expect((await postJson("/api/attempts", { statementId: item.statementId, correct: true, conditions: "open" })).status).toBe(400);
   });
 });

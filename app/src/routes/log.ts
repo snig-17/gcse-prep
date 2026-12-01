@@ -5,7 +5,9 @@ import {
   listPending,
   rejectAttempt,
   recordAttempt,
+  recordSelfTest,
   type AttemptInput,
+  type SelfTestInput,
 } from "../db/attempts";
 
 type Env = { DB: D1Database };
@@ -17,15 +19,24 @@ const fail = (c: any, e: unknown) =>
 
 // The student's own logging. Origin is forced to "manual" here: nothing a client sends can
 // create a confirmed or pending row through this endpoint.
+//
+// Two shapes:
+//  - a full attempt on a real paper ({ paperId, questionNumber, ... });
+//  - a Today-screen SELF-TEST ({ statementId, correct, conditions? }), which carries no paper:
+//    the three Today actions that are not a paper upload are recorded this way (spec 7.3a).
+//    Without it the queue could never change, which is what the final review found.
 log.post("/api/attempts", async (c) => {
-  let body: Partial<AttemptInput>;
+  let body: Partial<AttemptInput> & Partial<SelfTestInput>;
   try {
     body = await c.req.json();
   } catch {
     return c.json({ error: "invalid JSON" }, 400);
   }
   try {
-    const id = await recordAttempt(c.env.DB, { ...(body as AttemptInput), origin: "manual" });
+    const selfTest = body.paperId === undefined && body.statementId !== undefined;
+    const id = selfTest
+      ? await recordSelfTest(c.env.DB, body as SelfTestInput)
+      : await recordAttempt(c.env.DB, { ...(body as AttemptInput), origin: "manual" });
     return c.json({ id }, 201);
   } catch (e) {
     return fail(c, e);

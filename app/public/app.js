@@ -33,6 +33,28 @@ async function loadToday() {
 }
 $("#minutes").addEventListener("change", loadToday);
 
+// Each card's record control (spec 7.3a). Without this the queue has no way to change: three of
+// the four actions are not paper uploads, so nothing she did could reach the scheduler.
+$("#today-body").addEventListener("click", async (ev) => {
+  const btn = ev.target.closest("button[data-statement]"); if (!btn) return;
+  const card = btn.closest(".item");
+  for (const b of card.querySelectorAll("button[data-statement]")) b.disabled = true;
+  try {
+    await post("/api/attempts", {
+      statementId: Number(btn.dataset.statement),
+      correct: btn.dataset.correct === "1",
+      conditions: btn.dataset.conditions,
+    });
+    // Reload: the attempt changes the queue, which is the whole point of the control.
+    await loadToday();
+  } catch (e) {
+    const p = document.createElement("p");
+    p.className = "error"; p.textContent = e.message;
+    card.append(p);
+    for (const b of card.querySelectorAll("button[data-statement]")) b.disabled = false;
+  }
+});
+
 // ---- Log ----
 let papers = [];
 async function loadLog() {

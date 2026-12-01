@@ -5,7 +5,7 @@ import indexHtml from "../public/index.html?raw";
 import appJs from "../public/app.js?raw";
 import {
   answersHtml, draftRevealHtml, STATE_LABELS, buildConfirmEdits, calibrationHtml, captureNotices, coverageHtml, draftCardHtml,
-  escalationsHtml, noticesHtml, planNote, scoreFromTicks, todayHtml, todayItemHtml,
+  escalationsHtml, noticesHtml, planNote, scoreFromTicks, todayHtml, todayItemHtml, ACTION_CONDITIONS,
 } from "../public/logic.js";
 
 const draft = (o: Record<string, unknown> = {}) => ({
@@ -243,5 +243,63 @@ describe("escaping", () => {
   it("statement and reason text cannot inject markup", () => {
     const html = todayItemHtml({ statementId: 1, action: "learn", reason: "<img src=x onerror=alert(1)>", estimatedMinutes: 5, subject: "J277", code: "1", text: "<script>x</script>", topicPath: "" } as any);
     expect(html).not.toMatch(/<img|<script/);
+  });
+});
+
+// ---- CRITICAL 1 (final review): the Today screen must be able to record its own actions ----
+describe("spec 7.3a: every Today card can record what she did", () => {
+  const item = (o: Record<string, unknown> = {}) => ({
+    statementId: 43, action: "learn", reason: "Not started yet: first pass", estimatedMinutes: 15,
+    subject: "4BI1", code: "1.1", text: "Characteristics of living organisms", topicPath: "x", ...o,
+  });
+
+  it("offers a right/wrong control on the card, carrying the statement and the conditions", () => {
+    const html = todayItemHtml(item());
+    expect(html).toMatch(/Tested myself — got it right/);
+    expect(html).toMatch(/Tested myself — got it wrong/);
+    const buttons = html.match(/<button\b[^>]*>/g) ?? [];
+    expect(buttons).toHaveLength(2);
+    for (const b of buttons) expect(b).toMatch(/data-statement="43"/);
+    expect(html).toMatch(/data-correct="1"/);
+    expect(html).toMatch(/data-correct="0"/);
+  });
+
+  it("writes the condition its action means, and says so in words", () => {
+    expect(ACTION_CONDITIONS).toEqual({ learn: "closed_untimed", retrieve: "closed_untimed", drill: "timed", paper: "closed_timed" });
+    expect(todayItemHtml(item({ action: "learn" }))).toMatch(/data-conditions="closed_untimed"/);
+    expect(todayItemHtml(item({ action: "retrieve" }))).toMatch(/data-conditions="closed_untimed"/);
+    expect(todayItemHtml(item({ action: "drill" }))).toMatch(/data-conditions="timed"/);
+    // a timed check is the only action that can certify `retained`, so the card must not be coy
+    const paper = todayItemHtml(item({ action: "paper" }));
+    expect(paper).toMatch(/data-conditions="closed_timed"/);
+    expect(paper).toMatch(/closed book, under time/);
+  });
+
+  it("the control has no score field: the attempt is one statement, right or wrong", () => {
+    const html = todayItemHtml(item());
+    expect(html).not.toMatch(/<input|<select|<textarea|contenteditable/i);
+  });
+
+  it("every item the queue can produce gets a control", () => {
+    for (const action of ["learn", "retrieve", "drill", "paper"]) {
+      expect(todayHtml({ capacityMinutes: 60, items: [item({ action })] })).toMatch(/data-statement="43"/);
+    }
+  });
+
+  it("app.js posts it to the existing attempts endpoint and reloads the queue", () => {
+    expect(appJs).toMatch(/post\("\/api\/attempts"/);
+    expect(appJs).toMatch(/statementId: Number\(btn\.dataset\.statement\)/);
+    expect(appJs).toMatch(/loadToday\(\)/);
+  });
+});
+
+describe("IMPORTANT 2: an escalated answer is marked where the teacher's mark is entered", () => {
+  const answer = (o: Record<string, unknown> = {}) => ({
+    attemptId: 9, date: "2027-03-05T09:00:00.000Z", questionNumber: "6", paperCode: "4BI1/1B", series: "2024-06",
+    marksAvailable: 16, questionType: "extended_levels", selfMarks: 14, teacherMarks: null, ...o,
+  });
+  it("says which answers are the escalated ones", () => {
+    expect(answersHtml([answer({ escalated: true })])).toMatch(/Take to your teacher/);
+    expect(answersHtml([answer({ escalated: false })])).not.toMatch(/Take to your teacher/);
   });
 });

@@ -181,6 +181,26 @@ function errorCluster(errors: string[]): Cluster {
 
 const humanise = (category: string): string => category.replace(/_/g, " ");
 
+// ---- Tie rotation (spec 7.3a) ----
+//
+// Scores tie constantly: 642 statements start `unseen` with identical inputs, and only the
+// first few fit a 60-minute day. Breaking those ties by statementId alone served the SAME
+// four statements every day for ever - the final review's probe saw 43,44,45,46 on days 0,
+// 1, 7 and 14 - which reads as a broken tool even when the scoring is right. So ties rotate
+// on a per-day seed: deterministic (same day in, same queue out, so a reload is stable and
+// the ordering is still independent of input order), different tomorrow.
+
+/** UTC day number of `now`. The rotation seed; it changes at midnight UTC and nowhere else. */
+export const dayIndex = (now: Date): number => Math.floor(now.getTime() / MS_PER_DAY);
+
+/** Deterministic, well-spread key for (statement, day). No I/O, no Math.random. */
+export function rotationKey(statementId: number, day: number): number {
+  let h = Math.imul(statementId | 0, 2654435761) ^ Math.imul(day | 0, 40503);
+  h = Math.imul(h ^ (h >>> 15), 2246822519);
+  h = Math.imul(h ^ (h >>> 13), 3266489917);
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
 // ---- Public API ----
 
 export function scoreStatement(s: ScoredInput, now: Date): number {
@@ -239,6 +259,7 @@ function describe(s: ScoredInput, now: Date, interval: number): Pick<QueueItem, 
 export function buildQueue(inputs: ScoredInput[], capacityMinutes: number, now: Date): QueueItem[] {
   if (!Number.isFinite(capacityMinutes) || capacityMinutes <= 0) return [];
 
+  const day = dayIndex(now);
   const candidates = inputs
     .filter((s) => isStillAssessed(s, now))
     .map((s) => {
@@ -258,7 +279,14 @@ export function buildQueue(inputs: ScoredInput[], capacityMinutes: number, now: 
       if (c.prox.unverifiedOnly && c.s.papers.length > 0) item.datesUnverified = true;
       return { item, score: c.score, unseen: c.s.state === "unseen" };
     })
-    .sort((a, b) => b.score - a.score || a.item.statementId - b.item.statementId);
+    // Score first; then the day's rotation among equal scores; statementId last, so the order
+    // stays total and independent of the order the inputs arrived in.
+    .sort(
+      (a, b) =>
+        b.score - a.score ||
+        rotationKey(a.item.statementId, day) - rotationKey(b.item.statementId, day) ||
+        a.item.statementId - b.item.statementId,
+    );
 
   const chosen = new Set<number>();
   let used = 0;

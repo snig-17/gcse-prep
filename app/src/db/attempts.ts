@@ -182,6 +182,75 @@ async function childStatements(
   return out;
 }
 
+/**
+ * The Today screen's own record control (spec 7.3a).
+ *
+ * WHY A SYNTHETIC PAPER, not a nullable `paper_id`: a self-test is not tied to a real paper,
+ * and `recordAttempt` needs a paper and a question number. Of the two routes the spec allows,
+ * one synthetic paper per subject keeps every existing read intact - `/api/answers`,
+ * calibration's pair query and the coverage reads all JOIN question -> paper - where making
+ * `paper_id` nullable would need a table rebuild in D1 and would turn each of those joins into
+ * an outer join that could silently drop or duplicate rows. The series is SELF_TEST_SERIES, so
+ * self-tests are identifiable (and excluded from the teacher-mark list, where a 1-mark
+ * self-test would only push real answers off the page).
+ *
+ * The question number is the statement's own code, so repeated self-tests on one statement
+ * accumulate as attempts on one question rather than inventing a question each time.
+ */
+export const SELF_TEST_SERIES = "self-test";
+/** Conditions a self-test may claim. `open` is not evidence of anything, so it is not offered. */
+const SELF_TEST_CONDITIONS: Conditions[] = ["closed_untimed", "closed_timed", "timed"];
+
+export type SelfTestInput = {
+  statementId: number;
+  correct: boolean;
+  /** Defaults to closed_untimed: the condition most of her work happens under (spec 7.3). */
+  conditions?: Conditions;
+  /** Full ISO; defaults to now. */
+  at?: string;
+};
+
+export async function recordSelfTest(db: D1Database, input: SelfTestInput): Promise<number> {
+  if (!Number.isInteger(input.statementId)) throw new ValidationError("statementId must be an integer");
+  if (typeof input.correct !== "boolean") throw new ValidationError("correct must be true or false");
+  const conditions = input.conditions ?? "closed_untimed";
+  if (!SELF_TEST_CONDITIONS.includes(conditions)) throw new ValidationError("invalid conditions for a self-test");
+  const st = await db
+    .prepare("SELECT subject, code FROM spec_statement WHERE id = ? AND active = 1")
+    .bind(input.statementId)
+    .first<{ subject: string; code: string }>();
+  if (!st) throw new ValidationError(`unknown statement ${input.statementId}`);
+  const paperId = await findOrCreateSelfTestPaper(db, st.subject);
+  return recordAttempt(db, {
+    paperId,
+    questionNumber: st.code,
+    at: input.at ?? new Date().toISOString(),
+    conditions,
+    // One statement, one mark: the attempt records whether she got it, nothing more. No mark
+    // scheme exists for a self-test, so there is no loss to attribute and no error category
+    // to invent: a wrong self-test is `attempted`, never a cluster.
+    marksAvailable: 1,
+    marksAwarded: input.correct ? 1 : 0,
+    questionType: "short",
+    origin: "manual",
+    statements: [{ statementId: input.statementId, correct: input.correct }],
+  });
+}
+
+async function findOrCreateSelfTestPaper(db: D1Database, subject: string): Promise<number> {
+  const code = `SELF/${subject}`;
+  const hit = await db
+    .prepare("SELECT id FROM paper WHERE subject = ? AND series = ? AND paper_code = ?")
+    .bind(subject, SELF_TEST_SERIES, code)
+    .first<{ id: number }>();
+  if (hit) return hit.id;
+  const ins = await db
+    .prepare("INSERT INTO paper (subject, series, paper_code) VALUES (?, ?, ?)")
+    .bind(subject, SELF_TEST_SERIES, code)
+    .run();
+  return ins.meta.last_row_id;
+}
+
 export async function recordAttempt(db: D1Database, raw: AttemptInput): Promise<number> {
   const input = validate(raw);
   const questionId = await resolveQuestion(db, input);

@@ -307,3 +307,34 @@ describe("routes", () => {
     expect((await db.prepare("SELECT source FROM mark_reading WHERE marks = 2 AND source <> 'self'").all()).results).toEqual([{ source: "teacher" }]);
   });
 });
+
+// ---- IMPORTANT 2 (final review): an escalated answer must be reachable for the teacher's mark ----
+// /api/escalations reaches back 14 days with no limit; /api/answers was LIMIT 30 by recency and is
+// the ONLY place a teacher mark can be entered. One real paper is 20-40 questions, so the answer
+// layer 4 flagged fell off the page after the next paper, and layer 3's sample of 3 was unreachable.
+describe("every escalated answer is reachable on /api/answers", () => {
+  it("stays on the page even behind a whole paper of newer answers", async () => {
+    const old = new Date(Date.now() - 10 * 86_400_000).toISOString();
+    const fresh = new Date(Date.now() - 1 * 86_400_000).toISOString();
+    // The flagged levels answer, ten days old.
+    await pairReadings([[14, 8]], "ai", { at: old, avail: 16 });
+    // Then a whole paper of newer answers: 40 questions, far more than the recency page holds.
+    for (let i = 0; i < 40; i++) await pairReadings([[4, 4]], "ai", { at: fresh, type: "short", avail: 4 });
+
+    const escalations = ((await (await get("/api/escalations")).json()) as any).escalations;
+    expect(escalations.length).toBeGreaterThan(0);
+    const answers = (await (await get("/api/answers")).json()) as any[];
+    const ids = answers.map((a) => a.attemptId);
+    for (const e of escalations) expect(ids).toContain(e.attemptId);
+    // and they are first, where she will find them
+    expect(ids.slice(0, escalations.length)).toEqual(escalations.map((e: any) => e.attemptId));
+    expect(answers[0].escalated).toBe(true);
+  });
+
+  it("the recency page is still served when nothing is escalated", async () => {
+    await pairReadings([[4, 4]], "ai", { at: new Date().toISOString(), type: "short", avail: 4 });
+    const answers = (await (await get("/api/answers")).json()) as any[];
+    expect(answers).toHaveLength(1);
+    expect(answers[0].escalated).toBe(false);
+  });
+});
