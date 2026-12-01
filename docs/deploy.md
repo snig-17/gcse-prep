@@ -74,10 +74,17 @@ Keep the `UPLOAD_TOKEN` value somewhere private if you will build the Shortcut (
 ```
 npx wrangler d1 migrations apply gcse-revision --remote
 ```
-**Verify:** the output lists `0001` to `0009` as applied; re-running says there is nothing to apply.
+**Verify:** the output lists every file in `app/migrations/` as applied (compare with `ls app/migrations | wc -l`); re-running says there is nothing to apply. A skipped or half-applied migration does not fail quietly-and-safely: with unapplied migrations **every endpoint returns 500**, so the real proof is step 5b.
 `npx wrangler d1 execute gcse-revision --remote --command "SELECT name FROM sqlite_master WHERE type='table' ORDER BY 1"`
 lists `attempt_statement`, `capture`, `error_category`, `exam_paper`, `mark_loss`, `mark_reading`, `mastery`,
 `paper`, `question`, `question_attempt`, `spec_statement`.
+
+**5b. Verify the app actually works against the remote database** (do this after the hostname is attached and you can reach it logged in as her, i.e. after step 6; or run it now with `npx wrangler dev --remote` and `H=http://localhost:8787`). Fetch any endpoint and require a 200 with data:
+```
+curl -s -o /dev/null -w '%{http_code}\n' "$H/api/coverage"      # must print 200
+curl -s "$H/api/coverage" | grep -o '"4BI1":{"statements":[0-9]*'   # must print a statement count
+```
+A `500` means migrations are missing or the `database_id` is wrong: go back to steps 3 and 5. (Through Access, add the Access cookie or service-token headers.)
 
 The spine is **not** seeded here: the Worker seeds itself (642 statements, the exam papers and the error categories)
 on its first request, and the nightly cron refreshes statement text. See step 9.

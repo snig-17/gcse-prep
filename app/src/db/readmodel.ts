@@ -137,6 +137,7 @@ export type SubjectCoverage = {
   started: number;
   /** Planned number started by now, and whether she has reached it. */
   targetByNow: number;
+  /** Raw arithmetic (started >= target). On day one this is false (target 1, started 0): the bundled UI applies a grace margin (public/logic.js GRACE_FRACTION); other consumers must too. */
   onTrack: boolean;
   planEnd: string;
   /** Whose date anchors the plan end: the earliest paper, verified or not; `default` if no paper. */

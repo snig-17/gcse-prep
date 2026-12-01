@@ -297,6 +297,22 @@ describe("mark-point wording lives with the pending draft only", () => {
   });
 });
 
+describe("capture discard also removes the wording", () => {
+  it("a retry after failure clears the earlier run's mark points before drafting again", async () => {
+    const { captureId, codes } = await seededCapture();
+    const pt = (t: string) => ({ text: t, statementCode: codes[0], errorCategory: "spag" });
+    mockDiagnosis([{ number: "1", statementCodes: [codes[0]], markPoints: [pt("OLD-RUN-WORDING a"), pt("OLD-RUN-WORDING b")] }]);
+    expect((await process(captureId)).status).toBe(200);
+    await env.DB.prepare("UPDATE capture SET status = 'failed' WHERE id = ?").bind(captureId).run(); // as if a later step had failed
+    mockDiagnosis([{ number: "1", statementCodes: [codes[0]], markPoints: [pt("NEW-RUN-WORDING a"), pt("NEW-RUN-WORDING b")] }]);
+    expect((await process(captureId)).status).toBe(200);
+    const d = await dump();
+    expect(d).not.toContain("OLD-RUN-WORDING");
+    expect(d).toContain("NEW-RUN-WORDING");
+    expect((await one<{ n: number }>("SELECT COUNT(*) n FROM draft_mark_point")).n).toBe(2);
+  });
+});
+
 describe("item 7 and 8 survive a lost response: notices come back with the drafts", () => {
   it("serves the mismatch and skipped shapes from storage, then drops them when the drafts are resolved", async () => {
     const { captureId, codes } = await seededCapture();

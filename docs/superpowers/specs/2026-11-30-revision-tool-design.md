@@ -365,6 +365,16 @@ returns it and it is held in `draft_mark_point` WITH THE PENDING DRAFT, in her o
 confirm or reject. Nothing survives confirm or reject, the mark scheme as a whole is still never stored, and none
 of it may reach git or a log.
 
+**The tick lock is against inadvertent anchoring, by design not oversight.** The AI's reading stays in the
+`/api/pending` payload and the lock resets on reload, so devtools or a refresh can see it early. A separate lock
+endpoint would close that, and was ruled not worth building: the lock exists so an honest student does not drift
+toward the model's number while deciding. It cannot stop a determined student, and nothing client-side can: she
+can simply tick dishonestly. Protecting the honest case is the achievable goal.
+
+**Trajectory grace is applied in the UI only.** `GET /api/coverage` still returns `onTrack: false` on day one
+(target 1, started 0); the bundled UI softens that to "Just starting" inside a 5% margin. A future consumer of
+`onTrack` must apply its own grace or it will show a false "behind".
+
 **Deliberately unused:** KV, Durable Objects, Queues (revisit if 10–30s
 diagnosis latency needs async handling).
 
