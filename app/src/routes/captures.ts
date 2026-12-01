@@ -18,6 +18,11 @@ export const captures = new Hono<{ Bindings: Env }>();
 // Mark scheme text is the one large free-text input. Bounded so a paste of a whole textbook cannot become a request.
 export const MAX_MARK_SCHEME_CHARS = 200_000;
 const CONDITIONS: AttemptInput["conditions"][] = ["closed_timed", "closed_untimed", "timed", "open"];
+// Same shape db/attempts.ts enforces: date-only collapses a whole day to one instant, and an
+// offsetless string is parsed in whatever zone the runtime happens to have.
+const FULL_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
+/** Enough slack for a clock a few hours off, not enough to log next week's paper. */
+const FUTURE_SLACK_MS = 12 * 60 * 60 * 1000;
 
 // Papers she can pick when logging: only subjects that have a statement spine (a paper with no spine
 // cannot be diagnosed). Dates are deliberately not returned: the picker needs identity and size only.
@@ -62,12 +67,20 @@ captures.post("/api/captures/:id/process", async (c) => {
   if (!Number.isInteger(id)) return c.json({ error: "invalid id" }, 400);
   const body = await c.req.json<Record<string, unknown>>().catch(() => null);
   if (!body || typeof body !== "object") return c.json({ error: "invalid JSON" }, 400);
-  const { paperCode, series, markSchemeText, conditions } = body;
+  const { paperCode, series, markSchemeText, conditions, satAt } = body;
   if (typeof paperCode !== "string" || !paperCode) return c.json({ error: "paperCode required" }, 400);
   if (typeof series !== "string" || !/^[0-9A-Za-z -]{1,16}$/.test(series)) return c.json({ error: "series required, e.g. 2024-06" }, 400);
   if (typeof markSchemeText !== "string" || !markSchemeText.trim()) return c.json({ error: "markSchemeText required" }, 400);
   if (markSchemeText.length > MAX_MARK_SCHEME_CHARS) return c.json({ error: `markSchemeText over ${MAX_MARK_SCHEME_CHARS} characters` }, 413);
   if (conditions !== undefined && !CONDITIONS.includes(conditions as any)) return c.json({ error: "invalid conditions" }, 400);
+  // When she sat it (design 7.6: timed papers are sat on paper and uploaded later). Full ISO with
+  // time of day and zone, as every attempt instant must be, and never in the future.
+  if (satAt !== undefined) {
+    if (typeof satAt !== "string" || !FULL_ISO.test(satAt) || Number.isNaN(Date.parse(satAt))) {
+      return c.json({ error: "satAt must be a full ISO timestamp with time of day and timezone, e.g. 2027-03-01T12:00:00Z" }, 400);
+    }
+    if (Date.parse(satAt) > Date.now() + FUTURE_SLACK_MS) return c.json({ error: "satAt is in the future: you cannot log a paper you have not sat" }, 400);
+  }
 
   try {
     const result = await processCapture(c.env, id, {
@@ -75,6 +88,7 @@ captures.post("/api/captures/:id/process", async (c) => {
       series,
       markSchemeText,
       conditions: conditions as AttemptInput["conditions"] | undefined,
+      satAt: satAt as string | undefined,
     });
     return c.json(result);
   } catch (e) {

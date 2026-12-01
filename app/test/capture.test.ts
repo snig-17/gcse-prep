@@ -53,7 +53,7 @@ let CODE_B: string;
 let captureId: number;
 let key: string;
 
-const TABLES = ["mark_loss", "mark_reading", "attempt_statement", "question_attempt", "question", "paper", "mastery", "capture", "error_category", "exam_paper", "spec_statement"];
+const TABLES = ["draft_level", "draft_mark_point", "mark_loss", "mark_reading", "attempt_statement", "question_attempt", "question", "paper", "mastery", "capture", "error_category", "exam_paper", "spec_statement"];
 
 beforeEach(async () => {
   for (const t of TABLES) await db.prepare(`DELETE FROM ${t}`).run();
@@ -500,5 +500,49 @@ describe("a run can only finalise the claim it holds", () => {
     }
     expect(await statusOf(captureId)).toBe("processing");
     expect((await db.prepare("SELECT processing_started_at p FROM capture WHERE id = ?").bind(captureId).first<{ p: string }>())!.p).toBe("2027-01-15T10:30:00.000Z");
+  });
+});
+
+// ---- IMPORTANT 6 (final review): record WHEN the paper was sat, not when it was uploaded ----
+// Design 7.6 has her sit timed papers on paper and upload later. With the upload instant as the
+// attempt instant, two papers sat ten days apart but uploaded the same evening were minutes apart
+// in the record, so the retention gap was silently refused and nothing could ever be `retained`.
+describe("when the paper was sat", () => {
+  it("uses the instant she gives, for every question of the paper", async () => {
+    goodPaper();
+    await processCapture(env, captureId, request({ satAt: "2027-01-05T12:00:00.000Z" }), deps());
+    const dates = (await db.prepare("SELECT DISTINCT date FROM question_attempt").all<{ date: string }>()).results.map((r) => r.date);
+    expect(dates).toEqual(["2027-01-05T12:00:00.000Z"]);
+  });
+
+  it("two papers sat ten days apart but uploaded together can certify retention", async () => {
+    // Both uploads happen at NOW. Sat 2027-01-01 and 2027-01-11: ten days, over the 7-day gap.
+    const sit = async (satAt: string) => {
+      respond([q({ number: "1a", marksAvailable: 2, marksAwarded: 2, statementCodes: [CODE_A] })]);
+      const k = `cs/${crypto.randomUUID()}.pdf`;
+      await workerEnv.SCRIPTS.put(k, new TextEncoder().encode("%PDF-1.7 fake"));
+      const ins = await db.prepare("INSERT INTO capture (r2_key, subject, uploaded_at, status) VALUES (?, 'cs', ?, 'pending')").bind(k, NOW.toISOString()).run();
+      const ids = (await processCapture(env, ins.meta.last_row_id, request({ satAt, conditions: "closed_timed" }), deps())).pendingIds;
+      for (const id of ids) await (await import("../src/db/attempts")).confirmAttempt(db, id);
+    };
+    await sit("2027-01-01T12:00:00.000Z");
+    await sit("2027-01-11T12:00:00.000Z");
+    const sid = (await db.prepare("SELECT id FROM spec_statement WHERE code = ?").bind(CODE_A).first<{ id: number }>())!.id;
+    expect((await getMastery(db, sid)).state).toBe("retained");
+  });
+
+  it("the same two papers uploaded without a sitting date are minutes apart, and are not retention", async () => {
+    const sit = async () => {
+      respond([q({ number: "1a", marksAvailable: 2, marksAwarded: 2, statementCodes: [CODE_A] })]);
+      const k = `cs/${crypto.randomUUID()}.pdf`;
+      await workerEnv.SCRIPTS.put(k, new TextEncoder().encode("%PDF-1.7 fake"));
+      const ins = await db.prepare("INSERT INTO capture (r2_key, subject, uploaded_at, status) VALUES (?, 'cs', ?, 'pending')").bind(k, NOW.toISOString()).run();
+      const ids = (await processCapture(env, ins.meta.last_row_id, request({ conditions: "closed_timed" }), deps())).pendingIds;
+      for (const id of ids) await (await import("../src/db/attempts")).confirmAttempt(db, id);
+    };
+    await sit();
+    await sit();
+    const sid = (await db.prepare("SELECT id FROM spec_statement WHERE code = ?").bind(CODE_A).first<{ id: number }>())!.id;
+    expect((await getMastery(db, sid)).state).toBe("correct");
   });
 });

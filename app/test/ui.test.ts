@@ -6,7 +6,7 @@ import appJs from "../public/app.js?raw";
 import {
   answersHtml, draftRevealHtml, STATE_LABELS, buildConfirmEdits, calibrationHtml, captureNotices, coverageHtml, draftCardHtml,
   escalationsHtml, noticesHtml, planNote, scoreFromTicks, todayHtml, todayItemHtml, ACTION_CONDITIONS,
-  buildLevelConfirmEdits, levelMarks,
+  buildLevelConfirmEdits, levelMarks, satAtIso,
 } from "../public/logic.js";
 
 const draft = (o: Record<string, unknown> = {}) => ({
@@ -397,5 +397,29 @@ describe("design 7.2a: a levels-marked answer gets a level picker, never a tick 
   it("app.js uses the level payload for a levels card and the ticks for the others", () => {
     expect(appJs).toMatch(/buildLevelConfirmEdits/);
     expect(appJs).toMatch(/isLevelsAnswer\(draft\)/);
+  });
+});
+
+// ---- IMPORTANT 6 (final review): the Log form must ask when the paper was sat ----
+describe("the sitting date on the Log form", () => {
+  it("the form has a date input, defaulting to today in app.js", () => {
+    expect(indexHtml).toMatch(/<input id="sat-at" type="date"/);
+    expect(indexHtml).toMatch(/When did you sit this\?/);
+    expect(appJs).toMatch(/#sat-at/);
+    expect(appJs).toMatch(/satAt: satAtIso\(\$\("#sat-at"\)\.value\)/);
+  });
+
+  it("today keeps the time of day; an earlier date becomes midday UTC; nonsense falls back to now", () => {
+    const now = new Date("2027-03-01T09:17:42.000Z");
+    expect(satAtIso("2027-03-01", now)).toBe("2027-03-01T09:17:42.000Z");
+    expect(satAtIso("2027-02-19", now)).toBe("2027-02-19T12:00:00.000Z");
+    for (const bad of ["", "19/02/2027", null, undefined]) expect(satAtIso(bad as any, now)).toBe(now.toISOString());
+  });
+
+  it("is always a full ISO instant with a zone: the state machine rejects anything less", () => {
+    const now = new Date("2027-03-01T09:17:42.000Z");
+    for (const v of ["2027-03-01", "2027-02-19", "nonsense"]) {
+      expect(satAtIso(v, now)).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+    }
   });
 });

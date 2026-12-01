@@ -28,6 +28,8 @@
       <form id="upload-form">
         <label>Paper <select id="paper" required></select></label>
         <label>Sitting of the past paper <input id="series" required placeholder="2024-06" maxlength="16" pattern="[0-9A-Za-z -]{1,16}"></label>
+        <label>When did you sit this? <input id="sat-at" type="date" required></label>
+        <p class="muted small">Defaults to today. Set the real date when you sat the paper earlier and are only uploading it now: the gap between two papers is what decides whether work counts as retained.</p>
         <label>How you sat it
           <select id="conditions">
             <option value="closed_untimed" selected>Closed book, untimed</option>

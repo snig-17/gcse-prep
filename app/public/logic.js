@@ -238,6 +238,18 @@ export function captureNotices(result) {
 
 export const noticesHtml = (result) => captureNotices(result).map((n) => `<p class="notice ${n.kind}" role="alert">${n.html}</p>`).join("");
 
+/**
+ * The instant a paper was sat, from the Log form's date input (design 7.6: she sits timed papers
+ * on paper and uploads later). Today keeps the real time of day; an earlier date becomes midday
+ * UTC - full ISO as every attempt instant must be, and midday rather than midnight so the date
+ * cannot slip either way across a timezone, and so a backdated paper cannot tie with an attempt
+ * recorded at the start of that day.
+ */
+export function satAtIso(dateValue, now = new Date()) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dateValue ?? ""))) return now.toISOString();
+  return dateValue === now.toISOString().slice(0, 10) ? now.toISOString() : `${dateValue}T12:00:00.000Z`;
+}
+
 // ---- Today -------------------------------------------------------------------------------------
 const ACTION_LABELS = { learn: "Learn", retrieve: "Retrieve", drill: "Drill", paper: "Timed check" };
 

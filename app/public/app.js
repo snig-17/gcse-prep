@@ -1,7 +1,7 @@
 // Wiring only: fetch, events, DOM. Every rule lives in logic.js.
 import {
   answersHtml, buildConfirmEdits, buildLevelConfirmEdits, calibrationHtml, coverageScreenHtml, draftCardHtml, draftRevealHtml,
-  escalationsHtml, isLevelsAnswer, noticesHtml, todayHtml, esc,
+  escalationsHtml, isLevelsAnswer, noticesHtml, satAtIso, todayHtml, esc,
 } from "/logic.js";
 
 const $ = (s) => document.querySelector(s);
@@ -60,6 +60,8 @@ $("#today-body").addEventListener("click", async (ev) => {
 let papers = [];
 async function loadLog() {
   try {
+    // Today by default; she changes it when the paper was sat earlier and is only being uploaded now.
+    if (!$("#sat-at").value) $("#sat-at").value = new Date().toISOString().slice(0, 10);
     if (!papers.length) {
       papers = await api("/api/papers");
       $("#paper").innerHTML = papers.map((p) => `<option value="${esc(p.paperCode)}" data-subject="${esc(p.subject)}">${esc(p.subject)} ${esc(p.paperCode)} (${esc(p.maxMarks)} marks)</option>`).join("");
@@ -100,6 +102,7 @@ $("#upload-form").addEventListener("submit", async (ev) => {
     say(status, "Marking… this can take a few minutes. Keep this page open.");
     const result = await post(`/api/captures/${captureId}/process`, {
       paperCode: opt.value, series: $("#series").value, markSchemeText: $("#markscheme").value, conditions: $("#conditions").value,
+      satAt: satAtIso($("#sat-at").value),
     });
     say(status, `${result.pendingIds.length} drafts ready to confirm below.`);
     $("#markscheme").value = ""; $("#file").value = ""; delete form.dataset.captureId;

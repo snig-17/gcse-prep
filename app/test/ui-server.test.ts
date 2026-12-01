@@ -471,3 +471,25 @@ describe("a levels-marked answer never becomes a tick list", () => {
     expect(body.escalations.map((e: any) => e.attemptId)).toContain(d.id);
   });
 });
+
+describe("IMPORTANT 6: the Log form's sitting date reaches the attempt instant", () => {
+  it("accepts a full-ISO sitting date and records it", async () => {
+    const { captureId, codes } = await seededCapture();
+    mockDiagnosis([{ number: "1", statementCodes: [codes[0]] }]);
+    const sat = new Date(Date.now() - 10 * 86_400_000).toISOString().slice(0, 10) + "T12:00:00.000Z";
+    const r = await process(captureId, { satAt: sat });
+    expect(r.status).toBe(200);
+    const d = await one<{ date: string }>("SELECT date FROM question_attempt LIMIT 1");
+    expect(d.date).toBe(sat);
+  });
+
+  it("refuses a date-only value, a bare local time and a future date, and writes nothing", async () => {
+    const { captureId, codes } = await seededCapture();
+    mockDiagnosis([{ number: "1", statementCodes: [codes[0]] }]);
+    const day = new Date(Date.now() - 10 * 86_400_000).toISOString().slice(0, 10);
+    for (const satAt of [day, `${day}T12:00:00`, "", 20270105, new Date(Date.now() + 5 * 86_400_000).toISOString()]) {
+      expect((await process(captureId, { satAt })).status, String(satAt)).toBe(400);
+    }
+    expect((await one<{ n: number }>("SELECT COUNT(*) n FROM question_attempt")).n).toBe(0);
+  });
+});

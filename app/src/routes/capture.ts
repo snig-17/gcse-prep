@@ -31,6 +31,14 @@ export type CaptureRequest = {
   markSchemeText: string;
   /** How she sat it. Defaults to closed_untimed, where most of her work happens. She can edit at confirm. */
   conditions?: AttemptInput["conditions"];
+  /**
+   * WHEN she sat it, full ISO. Defaults to the upload instant, which is wrong whenever she sits a
+   * paper and uploads it later - and design 7.6 has her sit timed papers on paper and upload
+   * afterwards. Two papers sat ten days apart but uploaded the same evening used to be minutes
+   * apart in the record, so the retention gap was silently refused. The state machine already
+   * handles backdating and is tested for it; this just stops us lying to it.
+   */
+  satAt?: string;
 };
 
 export type CaptureDeps = {
@@ -183,7 +191,9 @@ async function run(env: CaptureEnv, captureId: number, claimedAt: string, r2Key:
 
   const paperId = await findOrCreatePaper(db, exam.subject, req.series, req.paperCode);
   // One instant for the whole paper, full ISO with time of day: the state machine relies on it.
-  const at = now.toISOString();
+  // When she says when she sat it, that is the instant; otherwise the upload instant stands in.
+  // recordAttempt re-validates the format, so a bad value cannot reach the database.
+  const at = req.satAt ?? now.toISOString();
 
   // Skip a single implausible number rather than fail the paper: a retry would fail identically,
   // while one lost question is recoverable (its marks surface in totalMarksMismatch).
