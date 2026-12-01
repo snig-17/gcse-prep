@@ -331,6 +331,69 @@ describe("end to end: a strong levels answer does not destroy evidence", () => {
     expect((await getJson("/api/escalations")).escalations.some((e: any) => e.attemptId === d.id)).toBe(true);
   });
 
+  // The same harm again, through the shape no screen uses: `POST /api/pending/:id/confirm` with
+  // NO edits, which used to apply the draft's own attribution verbatim. The view's abstention is
+  // not enough; the rule has to hold at the boundary (db/attempts.ts confirmAttempt).
+  it("confirming a sub-top-band levels draft with NO edits leaves a retained statement untouched", async () => {
+    await getJson("/api/coverage");
+    const [a] = await bioCodes(1);
+    await certifyRetained(a);
+    const before = (await stateOf(await idOf(a)))!;
+    expect(before.anchor).not.toBeNull();
+
+    const captureId = await uploadFixtureScript();
+    mockDiagnosis([
+      {
+        number: "6", marksAvailable: 16, marksAwarded: 9, questionType: "extended_levels", statementCodes: [a],
+        levels: [
+          { level: 1, marksFrom: 1, marksTo: 4, text: "L1" },
+          { level: 2, marksFrom: 5, marksTo: 8, text: "L2" },
+          { level: 3, marksFrom: 9, marksTo: 12, text: "L3" },
+          { level: 4, marksFrom: 13, marksTo: 16, text: "L4" },
+        ],
+      },
+    ]);
+    await postJson(`/api/captures/${captureId}/process`, { paperCode: "4BI1/1B", series: "2024-06", markSchemeText: "ms" });
+    const [d] = await getJson("/api/pending");
+    // The draft records which statement the answer touched, and the AI's unattributable
+    // `correct: false` with it - the shape that used to be applied verbatim.
+    expect(d.statements).toEqual([{ statementId: await idOf(a), correct: false }]);
+    // No edits at all - not even an empty `edits` key.
+    expect((await postJson(`/api/pending/${d.id}/confirm`, {})).status).toBe(200);
+
+    const after = (await stateOf(await idOf(a)))!;
+    expect(after.state).toBe("retained");
+    expect(after.anchor).toBe(before.anchor);
+    expect(after.failure).toBe(before.failure);
+    // Nothing was asserted either way: no statement evidence was written for this attempt at all.
+    const rows = await env.DB.prepare("SELECT COUNT(*) n FROM attempt_statement WHERE question_attempt_id = ?").bind(d.id).first<{ n: number }>();
+    expect(rows!.n).toBe(0);
+  });
+
+  // The other side of the same boundary: abstention must not swallow the credit the TOP band
+  // earns. The AI's own mark is almost never the full 16, so if the draft kept no statement ids
+  // this path would credit nothing and a top-band answer would advance no coverage at all.
+  it("a top-band pick on the same draft still credits the statements it covers", async () => {
+    await getJson("/api/coverage");
+    const [a] = await bioCodes(1);
+    const captureId = await uploadFixtureScript();
+    mockDiagnosis([
+      {
+        number: "6", marksAvailable: 16, marksAwarded: 9, questionType: "extended_levels", statementCodes: [a],
+        levels: [
+          { level: 1, marksFrom: 1, marksTo: 8, text: "L1" },
+          { level: 2, marksFrom: 9, marksTo: 16, text: "L2" },
+        ],
+      },
+    ]);
+    await postJson(`/api/captures/${captureId}/process`, { paperCode: "4BI1/1B", series: "2024-06", markSchemeText: "ms" });
+    const [d] = await getJson("/api/pending");
+    const edits = buildLevelConfirmEdits(d, 1); // the top band of two
+    expect(edits.statements).toEqual([{ statementId: await idOf(a), correct: true }]);
+    expect((await postJson(`/api/pending/${d.id}/confirm`, { edits })).status).toBe(200);
+    expect((await stateOf(await idOf(a)))!.state).toBe("correct");
+  });
+
   it("a sub-top band on one question does not void a correct answer elsewhere in the same paper", async () => {
     await getJson("/api/coverage");
     const [a, b] = await bioCodes(2);

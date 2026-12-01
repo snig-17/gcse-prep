@@ -258,6 +258,13 @@ function attribution(q: QuestionDiagnosis, idByCode: Map<string, number>): Pick<
   // Marks were lost but no loss names a statement: we cannot say which one, so we do not
   // credit any of them. A pending draft the student can correct beats an inflated one.
   const unattributed = lost > 0 && losses.length === 0;
+  // These rows are the DRAFT's record of which statements the answer touched, and for a levels
+  // answer that is ALL they are: `correct` is meaningless there, because a levels mark scheme
+  // names no per-mark points. db/attempts.ts confirmAttempt therefore never inherits a levels
+  // draft's statement rows as evidence - it abstains unless the confirming act says otherwise -
+  // so the `correct: false` written here can no longer be applied by a no-edit confirm. The
+  // coverage must stay on the draft: the level picker credits exactly these statements when she
+  // judges the answer in the top band (public/logic.js buildLevelConfirmEdits).
   const statements = q.statementCodes.map((c) => {
     const statementId = idByCode.get(c)!;
     return { statementId, correct: !unattributed && !lossIds.has(statementId) };

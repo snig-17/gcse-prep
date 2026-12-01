@@ -437,7 +437,23 @@ export async function confirmAttempt(db: D1Database, id: number, edits: Partial<
   if (!cur || cur.origin !== "ai_pending") throw new ValidationError(`attempt ${id} is not a pending draft (already confirmed, manual, or unknown)`);
 
   const { id: _id, origin: _origin, markPoints: _points, levels: _levels, ...base } = cur;
-  const merged = validate({ ...base, ...edits, origin: "ai_pending" });
+  // Design 7.2a AT THE BOUNDARY, not only in the view. A levels answer's statement evidence must
+  // come from the confirming act; it is never inherited from the draft. The draft's rows record
+  // only which statements the answer touched (routes/capture.ts attribution), and their `correct`
+  // is not a judgement anything can make: a levels mark scheme names no per-mark points, so
+  // nothing says WHICH statement a missing mark belongs to. Applied verbatim they asserted a
+  // FAILURE, which db/mastery.ts reads as strong closed-book evidence - demoting a `retained`
+  // statement to `attempted`, clearing lastTimedCorrectAt and stamping lastFailureAt, which voids
+  // correct answers at the same instant elsewhere in that paper. A 9-of-16 is not a failed
+  // attempt. The browser always sends buildLevelConfirmEdits (top band credits, any band below
+  // abstains), but `POST /api/pending/:id/confirm` with no edits is a supported shape and reached
+  // the draft's own attribution; so the rule lives here, where every confirm goes through.
+  const levels = (edits.questionType ?? cur.questionType) === "extended_levels";
+  const abstained = {
+    ...(levels && edits.statements === undefined ? { statements: [] } : {}),
+    ...(levels && edits.losses === undefined ? { losses: [] } : {}),
+  };
+  const merged = validate({ ...base, ...edits, ...abstained, origin: "ai_pending" });
   const questionId = await resolveQuestion(db, merged);
   const kids = await childStatements(db, id, merged, true);
 
