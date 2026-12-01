@@ -90,11 +90,14 @@ Keep the `UPLOAD_TOKEN` value somewhere private if you will build the Shortcut (
 npx wrangler d1 migrations apply gcse-revision --remote
 ```
 **Verify:** the output lists every file in `app/migrations/` as applied (compare with `ls app/migrations | wc -l`); re-running says there is nothing to apply. A skipped or half-applied migration does not fail quietly-and-safely: with unapplied migrations **every endpoint returns 500**, so the real proof is step 5b.
-`npx wrangler d1 execute gcse-revision --remote --command "SELECT name FROM sqlite_master WHERE type='table' ORDER BY 1"`
-lists `attempt_statement`, `capture`, `draft_level`, `draft_mark_point`, `error_category`, `exam_paper`, `mark_loss`,
-`mark_reading`, `mastery`, `paper`, `question`, `question_attempt`, `spec_statement`. (The two `draft_*` tables are
-the last migrations; a database stuck a migration or two short would otherwise match this list and fail only on the
-first paper, which is exactly the half-applied state step 5b exists to catch.)
+`npx wrangler d1 execute gcse-revision --remote --command "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name NOT LIKE 'd1_%' ORDER BY 1"`
+lists exactly these, in this order, and nothing else:
+`attempt_statement`, `capture`, `draft_level`, `draft_mark_point`, `error_category`, `exam_paper`, `mark_loss`, `mark_reading`, `mastery`, `paper`, `question`, `question_attempt`, `spec_statement`
+
+(The NOT LIKE clauses drop wrangler's and SQLite's own bookkeeping tables, so the output is comparable line for line.
+The two `draft_*` tables are the last migrations; a database stuck a migration or two short would otherwise match a
+looser reading of this list and fail only on the first paper, which is exactly the half-applied state step 5b exists
+to catch. test/deploy.test.ts pins this list against a fully migrated database, so it cannot drift either way.)
 
 **5b. Verify the app actually works against the remote database** (do this after the hostname is attached and you can reach it logged in as her, i.e. after step 6; or run it now with `npx wrangler dev --remote` and `H=http://localhost:8787`). Fetch any endpoint and require a 200 with data:
 ```

@@ -50,14 +50,27 @@ describe("docs/deploy.md", () => {
   });
   // The expected-tables list drifted once already: it omitted draft_mark_point, so a database stuck
   // one migration short would have matched it and failed only on the first paper.
-  it("names every table a fully migrated database has in its expected-tables list", async () => {
-    // Exactly what the documented `SELECT name FROM sqlite_master` command prints, against a
-    // database with every migration applied (the test setup applies them all).
-    const { results } = await env.DB.prepare(
-      "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name NOT LIKE 'd1_%' ORDER BY 1",
-    ).all<{ name: string }>();
+  //
+  // This test used to require each table name to appear SOMEWHERE in deploy.md, and
+  // `draft_mark_point` and `draft_level` also appear in the troubleshooting prose - so deleting
+  // them from step 5's expected list still passed. It was a test that could not fail at the thing
+  // it was for. The LIST ITSELF is now pinned: extracted from step 5, in order, and compared with
+  // what a fully migrated database holds, so it fails if a table is added without the doc, if a
+  // name is deleted from the list, or if the two fall out of alphabetical step.
+  it("pins step 5's expected-tables list to what a fully migrated database has", async () => {
+    // Exactly what the documented command prints, against a database with every migration applied
+    // (the test setup applies them all). The doc's command must carry the same filters, or its
+    // output and this list would not be comparable.
+    const command = "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name NOT LIKE 'd1_%' ORDER BY 1";
+    expect(deployDoc, "step 5's command").toContain(command);
+    const { results } = await env.DB.prepare(command).all<{ name: string }>();
     expect(results.length).toBeGreaterThan(10);
-    for (const { name } of results) expect(deployDoc, `expected-tables row for ${name}`).toContain(`\`${name}\``);
+
+    // Step 5's list, and only step 5's list: the sentence between "lists" and its full stop.
+    const span = /\n`npx wrangler d1 execute[^\n]*sqlite_master[^\n]*\nlists [^\n]*\n([^\n]*)\n/.exec(deployDoc);
+    expect(span, "step 5's expected-tables list").not.toBeNull();
+    const listed = [...span![1].matchAll(/`([A-Za-z0-9_]+)`/g)].map((m) => m[1]);
+    expect(listed).toEqual(results.map((r) => r.name));
   });
 
   // Step 1's own gate used to be a bare `npm test`, which shells out to pdftotext and reads
