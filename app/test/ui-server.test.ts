@@ -525,4 +525,17 @@ describe("IMPORTANT 6: the Log form's sitting date reaches the attempt instant",
     }
     expect((await one<{ n: number }>("SELECT COUNT(*) n FROM question_attempt")).n).toBe(0);
   });
+
+  // NIT: this route's own future check is what names the field she filled in. validate() bounds
+  // the instant on every path (ruling R34c), so deleting the check here keeps the suite green -
+  // but the refusal then arrives after the claim has been accepted and reads as a generic
+  // attempt error instead of telling her which date is wrong.
+  it("names satAt itself when the sitting date is in the future, and refuses before marking", async () => {
+    const { captureId, codes } = await seededCapture();
+    const f = mockDiagnosis([{ number: "1", statementCodes: [codes[0]] }]);
+    const r = await process(captureId, { satAt: new Date(Date.now() + 5 * 86_400_000).toISOString() });
+    expect(r.status).toBe(400);
+    expect((await r.json<{ error: string }>()).error).toMatch(/^satAt is in the future/);
+    expect(f, "the claim is refused before the paper is sent for marking").not.toHaveBeenCalled();
+  });
 });

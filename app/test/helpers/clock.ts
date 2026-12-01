@@ -9,6 +9,16 @@
 // which is how their dates came to count as "future" in the first place.
 //
 // Only Date is faked: faking timers as well would stall the awaited D1 work in these files.
+//
+// AND IT FREEZES. Inside a pinned file time does not advance: every `Date.now()` returns the same
+// instant for the whole run, so two attempts recorded without an explicit `at` are CONCURRENT, not
+// seconds apart, and they engage domain/mastery.ts's same-instant rules - which exist for one
+// paper's per-question batch, where sharing an instant is correct. A wrong answer and a right one
+// at the same instant leave the right one `voided` (at-or-before the last failure), in either
+// processing order; and two timed correct answers at one instant are nowhere near
+// DEFAULT_RETAIN_GAP_DAYS apart, so they certify nothing. It fails CLOSED, which is the safe
+// direction, but a future test that expects two undated attempts to progress will behave unlike
+// the real clock. Pass an explicit `at`, spaced, whenever the order or the gap is the point.
 import { afterAll, beforeAll, vi } from "vitest";
 
 export function pinClock(iso: string): void {
