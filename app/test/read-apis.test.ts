@@ -7,9 +7,14 @@ import { decayAll } from "../src/db/decay";
 import { computeCoverage, computeToday, PLAN_DEFAULT_DAYS, PLAN_END_BUFFER_DAYS, PLAN_START } from "../src/db/readmodel";
 import type { MasteryRow, MasteryState } from "../src/domain/mastery";
 import { ERROR_WINDOW_DAYS } from "../src/domain/scheduler";
+import { pinClock } from "./helpers/clock";
 
 const db = env.DB;
 const DAY = 86_400_000;
+// Her timeline, not today's date: these fixtures are dated in spring 2027 and an attempt may
+// not be future-dated (helpers/clock.ts says why).
+pinClock("2027-01-15T12:00:00.000Z");
+
 const NOW = new Date("2027-01-15T12:00:00.000Z");
 const ago = (days: number, from = NOW) => new Date(from.getTime() - days * DAY).toISOString();
 const ahead = (days: number, from = NOW) => new Date(from.getTime() + days * DAY).toISOString();

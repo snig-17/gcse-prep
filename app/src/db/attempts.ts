@@ -93,9 +93,20 @@ const CONDITIONS = ["closed_timed", "closed_untimed", "timed", "open"];
 const QUESTION_TYPES = ["short", "calculation", "extended_levels"];
 // Time-of-day AND zone are mandatory. Date-only collapses a whole day to one instant and an
 // offsetless string is parsed in whatever zone the runtime happens to have.
-const FULL_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
+export const FULL_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
+/**
+ * Enough slack for a clock a few hours off, not enough to log next week's paper. THE SINGLE
+ * SOURCE: routes/captures.ts imports it rather than keeping its own copy.
+ *
+ * WHY AN ATTEMPT MAY NOT BE FUTURE-DATED. A future `lastTimedCorrectAt` makes applyDecay compute
+ * a NEGATIVE elapsed, which is finite and below any interval, so the row reads "fresh" for ever:
+ * `retained` that can never decay, with nothing to surface it. A self-test dated +365 days used
+ * to be accepted here while the capture route already refused one, so the bound lives in
+ * validate(), which every attempt shape goes through (manual, self-test, AI draft, confirm).
+ */
+export const FUTURE_SLACK_MS = 12 * 60 * 60 * 1000;
 
-function validate(input: AttemptInput): AttemptInput {
+function validate(input: AttemptInput, now = Date.now()): AttemptInput {
   const bad = (m: string): never => {
     throw new ValidationError(m);
   };
@@ -103,6 +114,9 @@ function validate(input: AttemptInput): AttemptInput {
   if (typeof input.questionNumber !== "string" || input.questionNumber === "") bad("questionNumber required");
   if (typeof input.at !== "string" || !FULL_ISO.test(input.at) || Number.isNaN(Date.parse(input.at))) {
     bad("at must be a full ISO timestamp with time of day and timezone, e.g. 2027-03-01T09:30:00Z");
+  }
+  if (Date.parse(input.at) > now + FUTURE_SLACK_MS) {
+    bad("at is in the future: you cannot record an answer you have not written yet");
   }
   if (!CONDITIONS.includes(input.conditions)) bad("invalid conditions");
   if (!QUESTION_TYPES.includes(input.questionType)) bad("invalid questionType");

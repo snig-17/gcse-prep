@@ -4,10 +4,15 @@ import { confirmAttempt, recomputeMastery, recordAttempt, type AttemptInput, typ
 import { getMastery } from "../src/db/mastery";
 import { calibrationBias, disagreements, escalationList, readingStatement, recordReading, ReadingError } from "../src/domain/calibration";
 import app from "../src/index";
+import { pinClock } from "./helpers/clock";
 
 const db = env.DB;
 const longAgo = new Date("2020-01-01T00:00:00Z");
 const now = new Date("2027-03-15T12:00:00Z");
+// Her timeline, not today's date: these fixtures are dated in spring 2027 and an attempt may
+// not be future-dated (helpers/clock.ts says why).
+pinClock("2027-03-20T12:00:00.000Z");
+
 const D = (day: number) => `2027-03-${String(day).padStart(2, "0")}T09:30:00.000Z`;
 
 beforeEach(async () => {

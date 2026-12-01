@@ -4,6 +4,7 @@ import { listPending } from "../src/db/attempts";
 import { getMastery, listMastery } from "../src/db/mastery";
 import { processCapture, type CaptureDeps, type CaptureRequest } from "../src/routes/capture";
 import { seedErrorCategories, seedExamPapers, seedStatements } from "../seed/seed";
+import { pinClock } from "./helpers/clock";
 
 const db = workerEnv.DB;
 const env = { DB: db, SCRIPTS: workerEnv.SCRIPTS, ANTHROPIC_API_KEY: "test-key" };
@@ -14,6 +15,10 @@ const EXPLANATION_SENTINEL = "EXPL-SENTINEL-55de the student wrote nothing about
 
 const J277_01 = "J277/01"; // seeded exam_paper, max_marks 80
 const request = (o: Partial<CaptureRequest> = {}): CaptureRequest => ({ paperCode: J277_01, series: "2024-06", markSchemeText: MARK_SCHEME_SENTINEL, ...o });
+// Her timeline, not today's date: these fixtures are dated in spring 2027 and an attempt may
+// not be future-dated (helpers/clock.ts says why).
+pinClock("2027-01-15T10:20:30.000Z");
+
 const NOW = new Date("2027-01-15T10:20:30.000Z");
 const deps = (o: Partial<CaptureDeps> = {}): CaptureDeps => ({ now: () => NOW, ...o });
 

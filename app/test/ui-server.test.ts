@@ -6,8 +6,13 @@ import { ensureSeeded } from "../seed/bootstrap";
 import { recordAttempt } from "../src/db/attempts";
 import { buildConfirmEdits, buildLevelConfirmEdits } from "../public/logic.js";
 import { mockDiagnosis } from "./helpers/claude-mock";
+import { pinClock } from "./helpers/clock";
 
 const TABLES = ["draft_level", "draft_mark_point", "mark_loss", "mark_reading", "attempt_statement", "question_attempt", "question", "paper", "mastery", "capture", "error_category", "exam_paper", "spec_statement"];
+// Her timeline, not today's date: these fixtures are dated in spring 2027 and an attempt may
+// not be future-dated (helpers/clock.ts says why).
+pinClock("2027-01-20T12:00:00.000Z");
+
 const PDF = new TextEncoder().encode("%PDF-1.7 fake");
 const api = (path: string, init?: RequestInit) => SELF.fetch(`https://app.test${path}`, init);
 const postJson = (path: string, body: unknown) => api(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });

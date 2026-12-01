@@ -7,7 +7,7 @@
 // Access, and it must never be excluded from Access (the Shortcut's /api/upload-url is the
 // route that has a bearer for that purpose).
 import { Hono } from "hono";
-import { ValidationError, type AttemptInput } from "../db/attempts";
+import { FULL_ISO, FUTURE_SLACK_MS, ValidationError, type AttemptInput } from "../db/attempts";
 import { DiagnosisError } from "../marking/claude";
 import { CaptureError, processCapture, type CaptureEnv } from "./capture";
 import { issueUploadUrl, type UploadEnv } from "./upload";
@@ -18,11 +18,9 @@ export const captures = new Hono<{ Bindings: Env }>();
 // Mark scheme text is the one large free-text input. Bounded so a paste of a whole textbook cannot become a request.
 export const MAX_MARK_SCHEME_CHARS = 200_000;
 const CONDITIONS: AttemptInput["conditions"][] = ["closed_timed", "closed_untimed", "timed", "open"];
-// Same shape db/attempts.ts enforces: date-only collapses a whole day to one instant, and an
-// offsetless string is parsed in whatever zone the runtime happens to have.
-const FULL_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
-/** Enough slack for a clock a few hours off, not enough to log next week's paper. */
-const FUTURE_SLACK_MS = 12 * 60 * 60 * 1000;
+// FULL_ISO and FUTURE_SLACK_MS are imported from db/attempts, which enforces both on EVERY
+// attempt shape. This route keeps its own check only so the error names the field she filled in
+// (`satAt`) rather than the attempt field it becomes; the two cannot drift apart any more.
 
 // Papers she can pick when logging: only subjects that have a statement spine (a paper with no spine
 // cannot be diagnosed). Dates are deliberately not returned: the picker needs identity and size only.

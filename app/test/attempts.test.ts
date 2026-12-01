@@ -3,19 +3,27 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { MasteryRow } from "../src/domain/mastery";
 import { applyDecay } from "../src/domain/mastery";
 import {
+  FUTURE_SLACK_MS,
   confirmAttempt,
   listPending,
   paperNumberOf,
   recentErrors,
   recomputeMastery,
   recordAttempt,
+  recordSelfTest,
+  ValidationError,
   type AttemptInput,
 } from "../src/db/attempts";
 import { decayAll } from "../src/db/decay";
 import { getMastery, listMastery, saveMastery } from "../src/db/mastery";
 import { DEFAULT_DAYS_TO_EXAM, intervalDays } from "../src/domain/spacing";
+import { pinClock } from "./helpers/clock";
 
 const db = env.DB;
+// Her timeline, not today's date: these fixtures are dated in spring 2027 and an attempt may
+// not be future-dated (helpers/clock.ts says why).
+pinClock("2027-05-10T00:00:00.000Z");
+
 const D = (day: number, h = 9) => `2027-03-${String(day).padStart(2, "0")}T${String(h).padStart(2, "0")}:30:00.000Z`;
 
 beforeEach(async () => {
@@ -422,6 +430,53 @@ describe("fold safety (review round)", () => {
   });
 });
 
+// ---- IMPORTANT (open finding 3): a future-dated attempt pins retention for ever ----
+// The self-test shape accepted a client-supplied `at` with no future bound, in the same wave that
+// added a 12-hour future guard to the capture route. A self-test dated +365 days was accepted, and
+// a future `lastTimedCorrectAt` makes applyDecay compute a NEGATIVE elapsed - finite, and below
+// any interval - so the row reads "fresh" for ever: `retained` that can never decay, with nothing
+// surfacing it. The bound therefore lives in validate(), which every shape goes through.
+describe("no attempt may be dated in the future (validate covers every shape)", () => {
+  const future = (ms: number) => new Date(Date.now() + ms).toISOString();
+  const WAY_AHEAD = future(365 * 86_400_000);
+
+  it("refuses a manual attempt, an AI draft and a self-test alike", async () => {
+    await expect(recordAttempt(db, manual({ statementId: 1, at: WAY_AHEAD }))).rejects.toThrow(ValidationError);
+    await expect(recordAttempt(db, aiDraft({ statementId: 1, at: WAY_AHEAD }))).rejects.toThrow(/future/);
+    await expect(recordSelfTest(db, { statementId: 1, correct: true, at: WAY_AHEAD })).rejects.toThrow(/future/);
+    // and nothing was written by any of them
+    const n = await db.prepare("SELECT COUNT(*) AS n FROM question_attempt").first<{ n: number }>();
+    expect(n!.n).toBe(0);
+    expect(await masteryOf(1)).toBe("unseen");
+  });
+
+  it("refuses an edit that moves a draft's date into the future, and the draft stays pending", async () => {
+    const id = await recordAttempt(db, aiDraft({ statementId: 1, correct: true }));
+    await expect(confirmAttempt(db, id, { at: WAY_AHEAD })).rejects.toThrow(/future/);
+    expect((await listPending(db)).map((p) => p.id)).toEqual([id]);
+    expect(await masteryOf(1)).toBe("unseen");
+  });
+
+  it("allows the slack a wrong clock needs, and refuses the day beyond it", async () => {
+    // A phone clock a few hours off must not lose her work; next week's paper is not loggable.
+    await expect(recordSelfTest(db, { statementId: 1, correct: true, at: future(FUTURE_SLACK_MS - 60_000) })).resolves.toBeGreaterThan(0);
+    await expect(recordSelfTest(db, { statementId: 2, correct: true, at: future(FUTURE_SLACK_MS + 60 * 60_000) })).rejects.toThrow(/future/);
+  });
+
+  it("a future timed anchor would read fresh for ever: the reason the bound exists", () => {
+    // Not a test of validate: a test of what validate is protecting. applyDecay on a future
+    // anchor computes negative elapsed, which is finite and below any interval, so the row is
+    // never surfaced for a re-check.
+    const row: MasteryRow = {
+      statementId: 1, state: "retained", lastCorrectAt: null,
+      lastTimedCorrectAt: new Date(Date.now() + 365 * 86_400_000).toISOString(),
+      lastAttemptAt: null, lastFailureAt: null, updatedAt: new Date().toISOString(),
+    };
+    expect(applyDecay(row, new Date(), 1).state).toBe("retained");
+    expect(applyDecay(row, new Date(Date.now() + 300 * 86_400_000), 1).state).toBe("retained");
+  });
+});
+
 describe("routes", () => {
   const call = (path: string, init?: RequestInit) =>
     (exports as unknown as { default: { fetch(r: Request): Promise<Response> } }).default.fetch(new Request(`http://x${path}`, init));
@@ -452,5 +507,19 @@ describe("routes", () => {
     expect(await (await call("/api/pending")).json()).toEqual([]);
     expect((await post(`/api/pending/${id}/confirm`, {})).status).toBe(400);
   });
-});
 
+  it("refuses a future-dated attempt on every route path, self-test shape included", async () => {
+    const at = new Date(Date.now() + 365 * 86_400_000).toISOString();
+    // the self-test shape: no paper, just a statement and a claim - the path that had no bound
+    const selfTest = await post("/api/attempts", { statementId: 1, correct: true, conditions: "closed_untimed", at });
+    expect(selfTest.status).toBe(400);
+    expect(((await selfTest.json()) as { error: string }).error).toMatch(/future/);
+    // the full-attempt shape
+    expect((await post("/api/attempts", { ...manual({ statementId: 1 }), at })).status).toBe(400);
+    // and the confirm path, which revalidates the edits
+    const id = await recordAttempt(db, aiDraft({ statementId: 1, correct: true }));
+    expect((await post(`/api/pending/${id}/confirm`, { edits: { at } })).status).toBe(400);
+    const written = await db.prepare("SELECT COUNT(*) AS n FROM question_attempt WHERE date > ?").bind(new Date().toISOString()).first<{ n: number }>();
+    expect(written!.n).toBe(0);
+  });
+});
