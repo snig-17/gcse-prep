@@ -143,6 +143,13 @@ export type SubjectCoverage = {
   planEndSource: "verified" | "unverified" | "default";
   /** True when no verified exam date exists, or any is unverified. Surface it. */
   datesUnverified: boolean;
+  /**
+   * The subject's next paper still ahead, with its provenance. NOT the plan end: the plan end
+   * is anchored on the earliest paper, verified or not, minus a buffer; the read-time decay
+   * interval uses VERIFIED dates only. They can disagree, so they are separate fields and the
+   * UI must never present one as the other.
+   */
+  nextExam: { paperNumber: number; date: string; verified: boolean } | null;
 };
 
 export async function computeCoverage(db: D1Database, now: Date): Promise<Record<string, SubjectCoverage>> {
@@ -166,6 +173,9 @@ export async function computeCoverage(db: D1Database, now: Date): Promise<Record
     const fraction = span > 0 ? Math.min(1, Math.max(0, (now.getTime() - PLAN_START.getTime()) / span)) : 1;
     const targetByNow = Math.round(mine.length * fraction);
 
+    const ahead = own.filter((e) => e.date.getTime() > now.getTime());
+    const next = ahead.length ? ahead.reduce((a, b) => (b.date.getTime() < a.date.getTime() ? b : a)) : null;
+
     out[subject] = {
       statements: mine.length,
       unseen: count("unseen"),
@@ -180,6 +190,7 @@ export async function computeCoverage(db: D1Database, now: Date): Promise<Record
       planEndSource,
       // True whenever no verified date exists (zero rows included) or any date is unverified.
       datesUnverified: !own.some((e) => e.verified) || own.some((e) => !e.verified),
+      nextExam: next ? { paperNumber: next.paperNumber, date: next.date.toISOString(), verified: next.verified } : null,
     };
   }
   return out;

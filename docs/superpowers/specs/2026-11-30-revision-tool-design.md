@@ -314,6 +314,12 @@ working on the device. Recipe: `docs/shortcut-upload-recipe.md`.
 | Decay recompute | Cron Trigger |
 | Auth | Cloudflare Access |
 
+> **Cost per paper: UNMEASURED (recorded at Task 12).** Any pence-per-paper figure quoted while choosing the
+> Claude API over Workers AI (20-30p) is arithmetic from token prices, not an observation, and nothing has been
+> deployed or run against the real API. `docs/deploy.md` ("Measuring the cost") is the procedure and holds the
+> table for the real figure. When it is filled in, replace this note with the measured number, say how far it is
+> from the estimate, and revisit this section's argument if it is far off.
+
 **Claude API** via `@anthropic-ai/sdk`, key in a Worker secret.
 `claude-opus-5-5` ($4/$20 per MTok, **cache reads $0.20**); adaptive thinking
 with `effort: "high"` (the default `medium` is too shallow for locating an

@@ -297,6 +297,26 @@ export async function confirmAttempt(db: D1Database, id: number, edits: Partial<
 }
 
 /**
+ * The student's other act: throwing away a bad AI draft. Only an `ai_pending` attempt can be
+ * rejected; a confirmed or manual attempt is evidence and is never deletable here. Every delete
+ * is conditional on the attempt STILL being pending and the parent row goes last, so a request
+ * that lost a race to confirmAttempt removes nothing. Mastery is untouched: a draft never
+ * reached it.
+ */
+export async function rejectAttempt(db: D1Database, id: number): Promise<void> {
+  const guard = "EXISTS (SELECT 1 FROM question_attempt WHERE id = ?1 AND origin = 'ai_pending')";
+  const results = await db.batch([
+    db.prepare(`DELETE FROM mark_reading WHERE question_attempt_id = ?1 AND ${guard}`).bind(id),
+    db.prepare(`DELETE FROM mark_loss WHERE question_attempt_id = ?1 AND ${guard}`).bind(id),
+    db.prepare(`DELETE FROM attempt_statement WHERE question_attempt_id = ?1 AND ${guard}`).bind(id),
+    db.prepare("DELETE FROM question_attempt WHERE id = ? AND origin = 'ai_pending'").bind(id),
+  ]);
+  if (results[results.length - 1].meta.changes !== 1) {
+    throw new ValidationError(`attempt ${id} is not a pending draft (already confirmed, manual, or unknown)`);
+  }
+}
+
+/**
  * Fold not-yet-applied evidence from NON-PENDING attempts into mastery, in the order the
  * attempts were logged (id order - the order nextState's lateness rules are defined over).
  * Incremental rather than a replay from scratch: a replay would skip decay events that

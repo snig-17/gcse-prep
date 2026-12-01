@@ -3,6 +3,7 @@ import {
   ValidationError,
   confirmAttempt,
   listPending,
+  rejectAttempt,
   recordAttempt,
   type AttemptInput,
 } from "../db/attempts";
@@ -31,7 +32,7 @@ log.post("/api/attempts", async (c) => {
   }
 });
 
-// The confirmation queue. Pending drafts only; the UI (Task 12) consumes this.
+// The confirmation queue. Pending drafts only; the Log screen consumes this.
 log.get("/api/pending", async (c) => c.json(await listPending(c.env.DB)));
 
 // Confirming is the student's act. Body: { edits?: Partial<AttemptInput> }.
@@ -46,6 +47,18 @@ log.post("/api/pending/:id/confirm", async (c) => {
   }
   try {
     await confirmAttempt(c.env.DB, id, body.edits ?? {});
+    return c.json({ ok: true });
+  } catch (e) {
+    return fail(c, e);
+  }
+});
+
+// Rejecting a bad AI draft is the student's act too. Only a pending draft can be rejected.
+log.post("/api/pending/:id/reject", async (c) => {
+  const id = Number(c.req.param("id"));
+  if (!Number.isInteger(id)) return c.json({ error: "invalid id" }, 400);
+  try {
+    await rejectAttempt(c.env.DB, id);
     return c.json({ ok: true });
   } catch (e) {
     return fail(c, e);

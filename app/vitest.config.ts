@@ -13,7 +13,7 @@ export default defineConfig(async () => {
           plugins: [
             cloudflareTest({
               wrangler: { configPath: "./wrangler.jsonc" },
-              miniflare: { bindings: { TEST_MIGRATIONS: migrations, UPLOAD_SIGNING_KEY: "test-signing-key" } },
+              miniflare: { bindings: { TEST_MIGRATIONS: migrations, UPLOAD_SIGNING_KEY: "test-signing-key", ANTHROPIC_API_KEY: "test-key" } },
             }),
           ],
           test: {

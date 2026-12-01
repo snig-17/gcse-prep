@@ -88,13 +88,15 @@ upload.put("/api/upload", async (c) => {
     onlyIf: { etagDoesNotMatch: "*" },
   });
   if (stored === null) return c.json({ error: "already uploaded" }, 412);
+  let captureId: number;
   try {
-    await c.env.DB.prepare("INSERT INTO capture (r2_key, subject, uploaded_at, status) VALUES (?, ?, ?, 'pending')")
+    const ins = await c.env.DB.prepare("INSERT INTO capture (r2_key, subject, uploaded_at, status) VALUES (?, ?, ?, 'pending')")
       .bind(key, subject, new Date().toISOString())
       .run();
+    captureId = ins.meta.last_row_id;
   } catch (e) {
     await c.env.SCRIPTS.delete(key);
     throw e;
   }
-  return c.json({ key }, 201);
+  return c.json({ key, captureId }, 201);
 });
