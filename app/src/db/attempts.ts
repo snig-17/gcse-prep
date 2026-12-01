@@ -166,8 +166,23 @@ function mergedStatements(input: AttemptInput): StatementResult[] {
 }
 
 async function resolveQuestion(db: D1Database, input: AttemptInput): Promise<number> {
-  const paper = await db.prepare("SELECT id FROM paper WHERE id = ?").bind(input.paperId).first();
+  const paper = await db.prepare("SELECT id, series FROM paper WHERE id = ?").bind(input.paperId).first<{ id: number; series: string }>();
   if (!paper) throw new ValidationError(`unknown paper ${input.paperId}`);
+  // The last way a self-test could be laundered into timed evidence. `recordSelfTest` refuses
+  // `closed_timed` (SELF_TEST_CONDITIONS), but a FULL-attempt POST naming the synthetic paper by
+  // id took the same conditions straight through: posted twice, a gap apart, it reached
+  // `retained` with no upload, no mark scheme and no clock. Only `closed_timed` can certify
+  // `retained` (domain/mastery.ts), and nothing self-declared may ever reach it.
+  //
+  // This is the SELF-TEST PAPER only, not manual `closed_timed` in general: a paper she sat and
+  // logged is §7.3's intended input and the calibration tests' own representation of a real
+  // timed paper. Every other `paper` row is created by a capture (routes/capture.ts), and an
+  // unknown paperId is already refused above, so nothing honest is behind this series.
+  if (paper.series === SELF_TEST_SERIES && input.conditions === "closed_timed") {
+    throw new ValidationError(
+      "a self-test cannot be closed_timed: only a timed paper you sat and uploaded can count towards retained",
+    );
+  }
   const q = await db
     .prepare("SELECT id FROM question WHERE paper_id = ? AND number = ?")
     .bind(input.paperId, input.questionNumber)

@@ -243,6 +243,53 @@ describe("end to end: no sequence of self-tests can reach retained", () => {
     expect((await getJson("/api/coverage"))[item.subject].retained).toBe(0);
   });
 
+  // The same laundering through the OTHER shape: a FULL-attempt POST (paperId + questionNumber)
+  // naming the synthetic self-test paper by id. `recordSelfTest` refuses `closed_timed`, but this
+  // route went straight past it - posted twice, 9 days apart, it reached `retained` with no
+  // upload, no mark scheme and no clock. Ruling R34e left it on a reachability claim that was
+  // false: nothing creates a `paper` row but a capture or this synthetic one.
+  it("refuses closed_timed against the synthetic self-test paper, however the attempt is shaped", async () => {
+    await getJson("/api/coverage");
+    const item = (await getJson("/api/today?minutes=60")).items[0];
+    // One honest self-test, which is what brings the synthetic paper into existence.
+    expect((await postJson("/api/attempts", { statementId: item.statementId, correct: true })).status).toBe(201);
+    const paper = (await env.DB.prepare("SELECT id, paper_code AS code FROM paper WHERE series = 'self-test'").first<{ id: number; code: string }>())!;
+    expect(paper.code).toMatch(/^SELF\//);
+
+    // Two "timed" sittings 9 days apart - the sequence that certified retention.
+    for (const d of [9, 0]) {
+      const r = await postJson("/api/attempts", {
+        paperId: paper.id, questionNumber: item.code, at: new Date(Date.now() - d * 86_400_000).toISOString(),
+        conditions: "closed_timed", marksAvailable: 1, marksAwarded: 1, questionType: "short",
+        statements: [{ statementId: item.statementId, correct: true }],
+      });
+      expect(r.status).toBe(400);
+      expect((await r.json<any>()).error).toMatch(/cannot be closed_timed/);
+    }
+    const row = (await stateOf(item.statementId))!;
+    expect(row.state).not.toBe("retained");
+    expect(row.anchor).toBeNull();
+    expect((await getJson("/api/coverage"))[item.subject].retained).toBe(0);
+    // Nothing was written: the refusal lands before the question row is created.
+    const n = await env.DB.prepare("SELECT COUNT(*) n FROM question_attempt WHERE conditions = 'closed_timed'").first<{ n: number }>();
+    expect(n!.n).toBe(0);
+  });
+
+  it("an honest condition against that same paper is still recordable", async () => {
+    // The guard is the self-test paper plus `closed_timed`, not the paper: the shape §7.3a uses
+    // must keep working, or the Today screen's own record control stops recording.
+    await getJson("/api/coverage");
+    const item = (await getJson("/api/today?minutes=60")).items[0];
+    expect((await postJson("/api/attempts", { statementId: item.statementId, correct: true, conditions: "timed" })).status).toBe(201);
+    const paper = (await env.DB.prepare("SELECT id FROM paper WHERE series = 'self-test'").first<{ id: number }>())!;
+    const r = await postJson("/api/attempts", {
+      paperId: paper.id, questionNumber: item.code, at: new Date().toISOString(),
+      conditions: "closed_untimed", marksAvailable: 1, marksAwarded: 1, questionType: "short",
+      statements: [{ statementId: item.statementId, correct: true }],
+    });
+    expect(r.status).toBe(201);
+  });
+
   it("a timed paper she actually sat and uploaded is still the route to retained", async () => {
     // The fix must not close the honest route: the same statement, twice under time, through the
     // upload path, reaches `retained`.
