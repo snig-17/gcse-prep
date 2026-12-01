@@ -4,7 +4,7 @@ Every ruling made while executing `docs/superpowers/plans/2026-11-30-revision-to
 in the order made, with what each costs if wrong. Extracted from the execution ledger
 so it survives: the ledger itself is gitignored scratch.
 
-**Four findings are still open — see the end.**
+**All four open findings are now closed — see R34 at the end.**
 
 - ### Rulings
 - **F1** Ruling: T1's constraint test must insert a valid `question_id` first, so
@@ -36,9 +36,15 @@ so it survives: the ledger itself is gitignored scratch.
 - Ruling: subject_family mapping (science/computing/humanities/all) ACCEPTED — the spec does not
 - Ruling: PDF gap resolved with Claude's native document block (no rasteriser). Reviewer added the
 - IN HER WORK. Ruling: anchor per subject to that subject's EARLIEST paper minus the buffer,
-- Ruling (R28): OPEN CRITICAL — `paper` Today cards write `closed_timed` from a button press.
-- Ruling (R29): OPEN IMPORTANT — a sub-top-band levels answer DEMOTES retained statements and
-- Ruling (R30): OPEN IMPORTANT — /api/attempts accepts a future-dated self-test with no bound, in
-- Ruling (R31): OPEN IMPORTANT — `questionType` is an unverified model label that now solely gates
+- Ruling (R28, CLOSED by R34): OPEN CRITICAL — `paper` Today cards write `closed_timed` from a button press.
+- Ruling (R29, CLOSED by R34): OPEN IMPORTANT — a sub-top-band levels answer DEMOTES retained statements and
+- Ruling (R30, CLOSED by R34): OPEN IMPORTANT — /api/attempts accepts a future-dated self-test with no bound, in
+- Ruling (R31, CLOSED by R34): OPEN IMPORTANT — `questionType` is an unverified model label that now solely gates
 - Ruling (R32): judgement calls 2 (floored band midpoint), 4 (ESCALATION_MIN_GAP no longer a
 - Ruling (R33): minor 1's content is fixed but its test is weaker than the wave reported — the
+- Ruling (R34): the four open findings are FIXED, one wave, in that order. R28: `closed_timed` out of `SELF_TEST_CONDITIONS` (the boundary, not the view), and the `paper` card gets a link to the Log screen instead of a record button, with no default condition for an unknown action. — Cost if wrong: she cannot record a timed check from Today at all, which is the point: it is an upload.
+- Ruling (R34a): `ESTIMATED_MINUTES.paper` stays 8 — it is one statement's share of a sitting she uploads, not the cost of a button. Raising it to a whole paper's length would drop every `paper` item out of a 60-minute day and silently hide the `correct` and `decayed` work that needs a timed check. — Cost if wrong: a day of several `paper` items reads as several sittings rather than one; the card says to sit and upload the paper either way.
+- Ruling (R34b): R29 abstains on a sub-top band (`statements: []`) rather than crediting partially — a levels mark scheme attributes nothing per statement, so there is nothing honest to credit; the marks and the escalation entry carry the answer instead. — Cost if wrong: a strong levels answer advances no coverage; the teacher check it is queued for is what 7.2a says settles it.
+- Ruling (R34c): R30's future bound goes in `validate()`, not `recordSelfTest`, so it covers every attempt shape, and `FULL_ISO`/`FUTURE_SLACK_MS` are exported from `db/attempts` for `routes/captures.ts` to import. Five test files pin the wall clock into her spring-2027 timeline (`test/helpers/clock.ts`) rather than their fixtures being dragged into the past. — Cost if wrong: a genuinely mis-set device clock more than 12 hours fast loses the attempt, with an error that says why.
+- Ruling (R34d): R31 raises a notice and does NOT relabel the question. The bands are no more trustworthy than the label; picking one over the other would be the same mistake with the sign reversed, so she is told to open the mark scheme and escalate. The 6-mark threshold is a heuristic (`LEVELS_LIKELY_MARKS`), which is why it warns and never refuses. — Cost if wrong: an occasional notice on a long question that really does have per-mark points.
+- Ruling (R34e): a manual FULL-attempt POST (`paperId` + `questionNumber`) can still claim `closed_timed`. That is §7.3's logged paper and the state machine's intended input; it is not reachable from any screen, and the self-test shape — the one the UI uses — cannot claim it. Flagged, not changed. — Cost if wrong: an API caller can still self-certify retention without a script.

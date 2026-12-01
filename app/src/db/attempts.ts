@@ -106,7 +106,7 @@ export const FULL_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\
  */
 export const FUTURE_SLACK_MS = 12 * 60 * 60 * 1000;
 
-function validate(input: AttemptInput, now = Date.now()): AttemptInput {
+function validate(input: AttemptInput): AttemptInput {
   const bad = (m: string): never => {
     throw new ValidationError(m);
   };
@@ -115,7 +115,7 @@ function validate(input: AttemptInput, now = Date.now()): AttemptInput {
   if (typeof input.at !== "string" || !FULL_ISO.test(input.at) || Number.isNaN(Date.parse(input.at))) {
     bad("at must be a full ISO timestamp with time of day and timezone, e.g. 2027-03-01T09:30:00Z");
   }
-  if (Date.parse(input.at) > now + FUTURE_SLACK_MS) {
+  if (Date.parse(input.at) > Date.now() + FUTURE_SLACK_MS) {
     bad("at is in the future: you cannot record an answer you have not written yet");
   }
   if (!CONDITIONS.includes(input.conditions)) bad("invalid conditions");
