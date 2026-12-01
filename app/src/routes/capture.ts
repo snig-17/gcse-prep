@@ -67,8 +67,12 @@ export type CaptureResult = {
 // Accepts: an optional leading Q, 1-3 digits, an optional ".1"/".12" part, an optional trailing ".",
 // then up to three suffix parts, each one letter or a roman numeral, optionally in brackets and
 // space-separated: 1, Q1, 1., 1a, 1(a), 3.2a, 01.1, 12 (b)(ii), 1 (a) (i). Total length <= 14.
-// Rejects prose: a suffix is at most three parts of at most one letter each (roman numerals aside).
-// The prompt tells the model this format; keep the two in step.
+// It does NOT reject prose in general - "2 a b c" matches, because a space-separated single letter
+// is a legitimate sub-part spelling ("12 (b) (ii)" without the brackets). What it rejects is
+// anything that is not a printed-number SHAPE: it must start with digits, it allows at most three
+// one-letter-or-roman-numeral parts after them, and the whole thing is at most 14 characters, so a
+// question's text cannot arrive here as its number. A number it does let through is a number she
+// will see on a card and can reject. The prompt tells the model this format; keep the two in step.
 const QUESTION_NUMBER = /^(?=.{1,14}$)Q?\d{1,3}(?:\.\d{1,2})?\.?(?:[ ]?\(?(?:[a-z]|ix|iv|v?i{1,3}|x|v)\)?){0,3}$/i;
 
 /** What a rejected number looked like, without echoing it (it may be question text). */

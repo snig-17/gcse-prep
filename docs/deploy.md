@@ -37,8 +37,23 @@ so `wrangler deploy` refuses to ship if one is missing.
 - An Anthropic API key. Create a **dedicated key** named `gcse-revision` in the Console (or a dedicated workspace):
   the cost measurement below depends on that key's usage being isolated.
 - Node 20+, then `cd app && npm ci && wrangler login` (or set `CLOUDFLARE_API_TOKEN`).
+- **For the full test suite only:** `poppler-utils` (for `pdftotext`), `git`, and a checkout that still has the
+  `specs/*.pdf` files. Two test files (`app/test/*.node.test.ts`) re-extract the specification PDFs and shell out to
+  `pdftotext` and `git rev-parse`; nothing the deployed Worker does needs either. On Debian or Ubuntu:
+  `sudo apt-get install -y poppler-utils`. If you are deploying from an export or a sparse clone without `specs/`,
+  skip them (next line) rather than installing anything.
 
-**Verify:** `npm test` passes and `npm run typecheck` is clean. `npx wrangler whoami` shows the right account.
+**Verify:** `npm run typecheck` is clean, `npx wrangler whoami` shows the right account, and the Worker's own tests
+pass:
+```
+cd app && npm test -- --project workers      # the whole app: no pdftotext, no PDFs needed
+```
+Then, only if you have `poppler-utils` and the `specs/` PDFs, the two spec-extraction test files as well:
+```
+npm test -- --project node                   # re-extracts the spec PDFs; needs pdftotext and specs/*.pdf
+```
+(`npm test` on its own runs both projects, so on a machine without `poppler-utils` it fails on the *first*
+instruction of this checklist even though the app is fine. Run the two projects separately as above.)
 
 ### 2. Baseline offline check
 `npx wrangler deploy --dry-run --outdir /tmp/dry` must print the three bindings (`DB`, `SCRIPTS`, `ASSETS`) and

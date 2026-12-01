@@ -60,6 +60,16 @@ describe("docs/deploy.md", () => {
     for (const { name } of results) expect(deployDoc, `expected-tables row for ${name}`).toContain(`\`${name}\``);
   });
 
+  // Step 1's own gate used to be a bare `npm test`, which shells out to pdftotext and reads
+  // specs/*.pdf in the node project: the FIRST instruction failed on a clean machine.
+  it("step 1 names the test prerequisites, or gates on the project that needs none", () => {
+    expect(deployDoc).toMatch(/poppler-utils/);
+    expect(deployDoc).toMatch(/pdftotext/);
+    expect(deployDoc).toMatch(/specs\/\*\.pdf/);
+    expect(deployDoc).toMatch(/npm test -- --project workers/);
+    expect(deployDoc).toMatch(/npm test -- --project node/);
+  });
+
   it("names every secret and says Access is required and the cost is unverified", () => {
     for (const s of ["UPLOAD_SIGNING_KEY", "UPLOAD_TOKEN", "ANTHROPIC_API_KEY"]) expect(deployDoc).toContain(s);
     expect(deployDoc).toMatch(/Put Cloudflare Access in front of EVERY route \(required, and verified\)/);

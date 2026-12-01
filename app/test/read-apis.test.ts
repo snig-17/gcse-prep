@@ -142,6 +142,20 @@ describe("GET /api/coverage", () => {
       expect(after.planEndSource).toBe("verified");
     });
 
+    // The "still ahead" filter behind nextExam was untested: a mutation that let a paper she has
+    // already sat report as the next one survived, which would tell her an exam that is behind her
+    // is coming and would contradict the queue.
+    it("nextExam is the earliest paper STILL AHEAD, never one already sat", async () => {
+      await ten();
+      await exam("4BI1", "4BI1/01", ago(30), true); // sat a month ago
+      await exam("4BI1", "4BI1/02", ahead(40), true);
+      const c = (await computeCoverage(db, NOW))["4BI1"];
+      expect(c.nextExam).toEqual({ paperNumber: 2, date: ahead(40), verified: true });
+      // and with nothing ahead at all it says so rather than naming a past paper
+      await db.prepare("UPDATE exam_paper SET date = ? WHERE paper_code = '4BI1/02'").bind(ago(10)).run();
+      expect((await computeCoverage(db, NOW))["4BI1"].nextExam).toBeNull();
+    });
+
     it("with no exam rows the plan falls back to the default length, and dates count as unverified", async () => {
       await ten();
       const c = (await computeCoverage(db, NOW))["4BI1"];

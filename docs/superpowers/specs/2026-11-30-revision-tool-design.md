@@ -317,7 +317,9 @@ highest-friction step and friction is anti-goal 1.
 
 **UNTESTED, pending a real device:** whether an iOS Shortcut can reach either
 endpoint through Cloudflare Access. No iPad and no deployed Worker were
-available. Nothing below the line is a finding; it is the plan for finding out.
+available. Nothing from this paragraph onwards — this one and the "Open
+decision" list that follows it — is a finding; it is the plan for finding out.
+Only the "Proven" list above was observed.
 
 **Open decision (choose after the device test):**
 1. *Everything behind Access; Shortcut sends a Service Token.* Needs a Service

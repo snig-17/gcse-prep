@@ -40,7 +40,10 @@ describe("J277 spec extraction", () => {
     // Sub-items keep their boundaries ("; ") and the nested level renders as parentheses, no raw glyphs.
     expect(s.find((x) => x.code === "1.2.2.2")!.text).toBe("Common types of storage: Optical; Magnetic; Solid state");
     expect(s.find((x) => x.code === "1.3.2.1")!.text).toBe("Modes of connection: Wired (Ethernet); Wireless (Wi-Fi; Bluetooth)");
-    expect(s.every((x) => !/[•¨]/.test(x.text))).toBe(true);
+    // Raw glyphs AND raw control characters: pdftotext renders some private-use glyphs as control
+    // characters (a literal U+0007 reached the committed 1.5.1 guidance), which are invisible in a
+    // diff and would be sent to the model and shown to her inside a statement.
+    expect(s.every((x) => !/[•¨]|[\x00-\x08\x0b-\x1f\x7f]/.test(x.text))).toBe(true);
     expect(s.find((x) => x.code === "1.3.1.3")!.text).toBe("The different roles of computers in a client-server and a peer-to-peer network");
     expect(s.find((x) => x.code === "1.2.4.8")!.topicPath).toBe("1.2.4 Data storage > Characters");
   });
@@ -67,7 +70,11 @@ describe("J277 spec extraction", () => {
   });
 
   it("keeps guidance free of the operator, gate and truth-table pictures", () => {
-    for (const x of s) expect(x.guidance).not.toMatch(/\S\s{3,}\S|[üû§¨•]|Version 3\.1|Cambridge OCR|Flowchart symbols|Conjunction/);
+    for (const x of s) expect(x.guidance).not.toMatch(/\S\s{3,}\S|[üû§¨•]|[\x00-\x08\x0b-\x1f\x7f]|Version 3\.1|Cambridge OCR|Flowchart symbols|Conjunction/);
+    // A dropped table must take its introduction with it: 2.2.1's guidance ended "Recognise and
+    // use the following operators." with the operator table (rightly) removed, promising a list
+    // that was not there.
+    for (const x of s) expect(x.guidance, x.code).not.toMatch(/the following [a-z ]*\.?\s*$/i);
     expect(s.find((x) => x.code === "2.4.1.1")!.guidance).toContain("Alternatives: Use of other valid notation");
   });
 

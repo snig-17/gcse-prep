@@ -1,4 +1,6 @@
-// SPIKE (Task 2): GoodNotes export -> R2 transport.
+// GoodNotes export -> R2 transport. (Began as the Task 2 spike; this is the shipped path the Log
+// screen and the iOS Shortcut both upload through, and design 7.6.1 records what the spike proved
+// and what is still untested on a real device.)
 //
 // R2 *bindings* cannot presign URLs. S3-style presigning needs R2 S3-API
 // credentials (access key id/secret) held as Worker secrets, signs against

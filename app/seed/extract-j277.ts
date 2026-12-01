@@ -24,9 +24,16 @@ const GUIDANCE_HEAD = /^(Required|Not required|Alternatives)\b/;
 interface Bullet { text: string; subs: { text: string; subs: string[] }[] }
 interface Group { sub: string; title: string; label: string; bullets: Bullet[]; guide: { head: string; items: { text: string; subs: string[] }[] }[] }
 
+// pdftotext renders some of the PDF's private-use glyphs as raw control characters (the J277
+// 1.5.1 guidance carried a literal U+0007). They are invisible in a diff, survive JSON encoding
+// as \u0007, and would be sent to the model and shown to her as part of a statement. Strip them
+// wherever text is assembled; the "no raw glyphs" tests cover the same range.
+const CONTROL = /[\x00-\x08\x0b-\x1f\x7f]/g;
+const stripControl = (text: string) => text.replace(CONTROL, "");
+
 /** Join text pieces, repairing words hyphenated across a wrapped line ("peer-to- peer"), but not "count- and". */
 const clean = (parts: string[]) =>
-  parts.join(" ").replace(/-\s+(?!and\b|or\b)/g, "-").replace(/\s+/g, " ").trim();
+  stripControl(parts.join(" ")).replace(/-\s+(?!and\b|or\b)/g, "-").replace(/\s+/g, " ").trim();
 
 const nest = (text: string, subs: string[]) =>
   subs.length ? `${text}${text.endsWith(":") ? "" : ":"} ${subs.join("; ")}` : text;
@@ -36,13 +43,25 @@ function renderBullet(b: Bullet): string {
   return nest(b.text, subs);
 }
 
+/**
+ * An item that introduces a list ("Recognise and use the following operators") whose list is a
+ * TABLE in the guidance column. The table is deliberately dropped (it is a picture, not prose), so
+ * the sentence would promise a list that is not there. Drop the sentence with it.
+ */
+const DANGLING_LIST = /\bthe following\b[^;]*$/i;
+
 function renderGuidance(g: Group["guide"]): string | null {
   const parts = g
     .filter((sec) => sec.items.length)
     .map((sec) => {
-      const items = sec.items.map((i) => (i.subs.length ? (i.text.endsWith(":") ? `${i.text} ${i.subs.join("; ")}` : `${i.text} (${i.subs.join("; ")})`) : i.text));
-      return `${sec.head}: ${items.join("; ").replace(/[.:;\s]+$/, "")}.`;
-    });
+      const items = sec.items
+        .filter((i) => !(i.subs.length === 0 && DANGLING_LIST.test(i.text)))
+        .map((i) => (i.subs.length ? (i.text.endsWith(":") ? `${i.text} ${i.subs.join("; ")}` : `${i.text} (${i.subs.join("; ")})`) : i.text));
+      // A stripped glyph can leave a space before its separator ("managed ; User"): tidy it.
+      const body = stripControl(items.join("; ")).replace(/\s+/g, " ").replace(/\s+([;:,.])/g, "$1").replace(/[.:;\s]+$/, "");
+      return items.length ? `${sec.head}: ${body}.` : "";
+    })
+    .filter(Boolean);
   return parts.length ? parts.join(" ") : null;
 }
 
