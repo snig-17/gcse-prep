@@ -3,10 +3,11 @@
 import { SELF, env } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ensureSeeded } from "../seed/bootstrap";
-import { buildConfirmEdits } from "../public/logic.js";
+import { recordAttempt } from "../src/db/attempts";
+import { buildConfirmEdits, buildLevelConfirmEdits } from "../public/logic.js";
 import { mockDiagnosis } from "./helpers/claude-mock";
 
-const TABLES = ["draft_mark_point", "mark_loss", "mark_reading", "attempt_statement", "question_attempt", "question", "paper", "mastery", "capture", "error_category", "exam_paper", "spec_statement"];
+const TABLES = ["draft_level", "draft_mark_point", "mark_loss", "mark_reading", "attempt_statement", "question_attempt", "question", "paper", "mastery", "capture", "error_category", "exam_paper", "spec_statement"];
 const PDF = new TextEncoder().encode("%PDF-1.7 fake");
 const api = (path: string, init?: RequestInit) => SELF.fetch(`https://app.test${path}`, init);
 const postJson = (path: string, body: unknown) => api(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -352,20 +353,121 @@ describe("teacher's marks close the calibration loop", () => {
     const pending = await (await api("/api/pending")).json<any[]>();
     const answersBefore = await (await api("/api/answers")).json<any[]>();
     expect(answersBefore).toEqual([]); // drafts are not answers
-    for (const d of pending) await postJson(`/api/pending/${d.id}/confirm`, { edits: buildConfirmEdits(d, Array(6).fill(true)) });
+    // Levels answers: she picks a level (the top one here), never ticks six invented points.
+    for (const d of pending) {
+      expect(d.markPoints).toEqual([]);
+      expect(d.levels.length).toBeGreaterThan(0);
+      await postJson(`/api/pending/${d.id}/confirm`, { edits: buildLevelConfirmEdits(d, d.levels.length - 1) });
+    }
     return await (await api("/api/answers")).json<any[]>();
   }
   it("lists confirmed answers and accepts a bounded teacher mark; three of them give a calibration figure", async () => {
     const answers = await confirmedThree();
     expect(answers).toHaveLength(3);
-    expect(answers[0]).toEqual(expect.objectContaining({ marksAvailable: 6, selfMarks: 6, teacherMarks: null, paperCode: "4BI1/1B" }));
+    // The top band of a 6-mark levels question is 5-6 marks, which records 5: her judgement of the
+    // level, not a typed score and not the AI's reading.
+    expect(answers[0]).toEqual(expect.objectContaining({ marksAvailable: 6, selfMarks: 5, teacherMarks: null, paperCode: "4BI1/1B", questionType: "extended_levels" }));
     expect((await (await api("/api/calibration")).json<any>()).bias).toBeNull();
     // above the marks available is refused
     expect((await postJson(`/api/attempts/${answers[0].attemptId}/teacher-reading`, { marks: 7 })).status).toBe(400);
     for (const a of answers) expect((await postJson(`/api/attempts/${a.attemptId}/teacher-reading`, { marks: 4 })).status).toBe(201);
     const bias = (await (await api("/api/calibration")).json<any>()).bias;
     expect(bias.sampleSize).toBe(3);
-    expect(bias.meanGapPercent).toBeCloseTo(((6 - 4) / 6) * 100);
+    expect(bias.meanGapPercent).toBeCloseTo(((5 - 4) / 6) * 100);
     expect((await (await api("/api/answers")).json<any[]>())[0].teacherMarks).toBe(4);
+  });
+});
+
+// ---- CRITICAL 2 (final review): levels answers end to end (design 7.2a) ----
+describe("a levels-marked answer never becomes a tick list", () => {
+  const BANDS = [
+    { level: 1, marksFrom: 1, marksTo: 8, text: "LEVEL-WORDING L1 simple statements" },
+    { level: 2, marksFrom: 9, marksTo: 16, text: "LEVEL-WORDING L2 judgement against criteria" },
+  ];
+  async function draftedLevels() {
+    const { captureId, codes } = await seededCapture();
+    mockDiagnosis([
+      { number: "6", marksAvailable: 16, marksAwarded: 11, questionType: "extended_levels", statementCodes: [codes[0]], levels: BANDS },
+      { number: "1", marksAvailable: 3, marksAwarded: 2, questionType: "short", statementCodes: [codes[1]] },
+    ]);
+    expect((await process(captureId)).status).toBe(200);
+    return { codes, pending: await (await api("/api/pending")).json<any[]>() };
+  }
+
+  it("is served with its bands and with NO mark points, while a short question keeps its tick list", async () => {
+    const { pending } = await draftedLevels();
+    const levels = pending.find((p) => p.questionNumber === "6")!;
+    const short = pending.find((p) => p.questionNumber === "1")!;
+    expect(levels.markPoints).toEqual([]);
+    expect(levels.levels).toEqual([
+      { idx: 0, level: 1, marksFrom: 1, marksTo: 8, text: "LEVEL-WORDING L1 simple statements" },
+      { idx: 1, level: 2, marksFrom: 9, marksTo: 16, text: "LEVEL-WORDING L2 judgement against criteria" },
+    ]);
+    expect(short.markPoints).toHaveLength(3);
+    expect(short.levels).toEqual([]);
+  });
+
+  it("even when the model insists on per-mark points for it, nothing reaches the tick list", async () => {
+    const { captureId, codes } = await seededCapture();
+    const invented = Array.from({ length: 16 }, (_, i) => ({ text: `INVENTED-POINT ${i}`, statementCode: codes[0], errorCategory: "spag" }));
+    mockDiagnosis([{ number: "6", marksAvailable: 16, marksAwarded: 11, questionType: "extended_levels", statementCodes: [codes[0]], markPoints: invented, levels: BANDS }]);
+    expect((await process(captureId)).status).toBe(200);
+    const [d] = await (await api("/api/pending")).json<any[]>();
+    expect(d.markPoints).toEqual([]);
+    expect((await one<{ n: number }>("SELECT COUNT(*) n FROM draft_mark_point")).n).toBe(0);
+    expect(await dump()).not.toContain("INVENTED-POINT");
+  });
+
+  it("the level she picks is what is recorded, and the AI's reading is not", async () => {
+    const { pending } = await draftedLevels();
+    const d = pending.find((p) => p.questionNumber === "6")!;
+    const r = await postJson(`/api/pending/${d.id}/confirm`, { edits: buildLevelConfirmEdits(d, 0) });
+    expect(r.status).toBe(200);
+    const row = await one<{ marks_awarded: number; question_type: string }>("SELECT marks_awarded, question_type FROM question_attempt WHERE id = ?", d.id);
+    expect(row).toEqual({ marks_awarded: 4, question_type: "extended_levels" }); // middle of band 1-8, not the AI's 11
+    const self = await one<{ marks: number }>("SELECT marks FROM mark_reading WHERE question_attempt_id = ? AND source = 'self'", d.id);
+    expect(self.marks).toBe(4);
+    const ai = await one<{ marks: number }>("SELECT marks FROM mark_reading WHERE question_attempt_id = ? AND source = 'ai'", d.id);
+    expect(ai.marks).toBe(11); // kept as a reading for calibration only
+    expect((await one<{ n: number }>("SELECT COUNT(*) n FROM mark_loss WHERE question_attempt_id = ?", d.id)).n).toBe(0);
+  });
+
+  it("the descriptors are deleted on confirm and on reject, like the mark-point wording", async () => {
+    const { pending } = await draftedLevels();
+    const d = pending.find((p) => p.questionNumber === "6")!;
+    await postJson(`/api/pending/${d.id}/confirm`, { edits: buildLevelConfirmEdits(d, 1) });
+    expect((await one<{ n: number }>("SELECT COUNT(*) n FROM draft_level")).n).toBe(0);
+    expect(await dump()).not.toContain("LEVEL-WORDING");
+
+    const { pending: again } = await draftedLevels();
+    for (const p of again) await postJson(`/api/pending/${p.id}/reject`, {});
+    expect((await one<{ n: number }>("SELECT COUNT(*) n FROM draft_level")).n).toBe(0);
+    expect(await dump()).not.toContain("LEVEL-WORDING");
+  });
+
+  it("recordAttempt refuses the two shapes that caused this: points on a levels answer, bands on a short one", async () => {
+    await ensureSeeded(env.DB);
+    const paperId = (await one<{ id: number }>("SELECT id FROM paper LIMIT 1").catch(() => null as any))
+      ?? (await env.DB.prepare("INSERT INTO paper (subject, series, paper_code) VALUES ('4BI1','x','4BI1/1B') RETURNING id").first<{ id: number }>())!;
+    const base = {
+      paperId: paperId.id, questionNumber: "6", at: "2027-01-15T10:00:00.000Z", conditions: "closed_untimed" as const,
+      marksAvailable: 16, marksAwarded: 8, origin: "ai_pending" as const,
+    };
+    await expect(recordAttempt(env.DB, {
+      ...base, questionType: "extended_levels",
+      markPoints: [{ text: "invented", statementId: null, errorCategory: "spag" }],
+    })).rejects.toThrow(/level descriptors, never per-mark points/);
+    await expect(recordAttempt(env.DB, {
+      ...base, questionType: "short", marksAvailable: 4, marksAwarded: 2, levels: BANDS,
+    })).rejects.toThrow(/extended_levels answers only/);
+  });
+
+  it("every levels answer is eligible for the teacher, agreement or not (design 7.2a)", async () => {
+    const { pending } = await draftedLevels();
+    const d = pending.find((p) => p.questionNumber === "6")!;
+    // Level 2 records 12 against the AI's 11: a gap of one, which the old floor of two excluded.
+    await postJson(`/api/pending/${d.id}/confirm`, { edits: buildLevelConfirmEdits(d, 1) });
+    const body = await (await api("/api/escalations")).json<any>();
+    expect(body.escalations.map((e: any) => e.attemptId)).toContain(d.id);
   });
 });

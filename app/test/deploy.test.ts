@@ -1,5 +1,6 @@
 // Deployment declarations and the route table in docs/deploy.md. The doc makes covering EVERY route
 // with Cloudflare Access a verified step; this fails if a route exists that the checklist does not list.
+import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import config from "../wrangler.jsonc?raw";
 import deployDoc from "../../docs/deploy.md?raw";
@@ -47,6 +48,18 @@ describe("docs/deploy.md", () => {
     expect(deployDoc).not.toMatch(/"403[^"]*"\*?\) echo "PASS/);
     expect(deployDoc).not.toMatch(/seventeen/);
   });
+  // The expected-tables list drifted once already: it omitted draft_mark_point, so a database stuck
+  // one migration short would have matched it and failed only on the first paper.
+  it("names every table a fully migrated database has in its expected-tables list", async () => {
+    // Exactly what the documented `SELECT name FROM sqlite_master` command prints, against a
+    // database with every migration applied (the test setup applies them all).
+    const { results } = await env.DB.prepare(
+      "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name NOT LIKE 'd1_%' ORDER BY 1",
+    ).all<{ name: string }>();
+    expect(results.length).toBeGreaterThan(10);
+    for (const { name } of results) expect(deployDoc, `expected-tables row for ${name}`).toContain(`\`${name}\``);
+  });
+
   it("names every secret and says Access is required and the cost is unverified", () => {
     for (const s of ["UPLOAD_SIGNING_KEY", "UPLOAD_TOKEN", "ANTHROPIC_API_KEY"]) expect(deployDoc).toContain(s);
     expect(deployDoc).toMatch(/Put Cloudflare Access in front of EVERY route \(required, and verified\)/);

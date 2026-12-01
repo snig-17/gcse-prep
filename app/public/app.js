@@ -1,6 +1,7 @@
 // Wiring only: fetch, events, DOM. Every rule lives in logic.js.
 import {
-  answersHtml, buildConfirmEdits, calibrationHtml, coverageScreenHtml, draftCardHtml, draftRevealHtml, escalationsHtml, noticesHtml, todayHtml, esc,
+  answersHtml, buildConfirmEdits, buildLevelConfirmEdits, calibrationHtml, coverageScreenHtml, draftCardHtml, draftRevealHtml,
+  escalationsHtml, isLevelsAnswer, noticesHtml, todayHtml, esc,
 } from "/logic.js";
 
 const $ = (s) => document.querySelector(s);
@@ -127,26 +128,45 @@ $("#drafts").addEventListener("change", (ev) => {
   const card = ev.target.closest(".draft");
   card.querySelector(".written").textContent = String(card.querySelectorAll(".tick:checked").length);
 });
+
+/** A levels card's answer is the index of the one level she picked; a tick card's is one boolean per mark. */
+const chosenLevel = (card) => {
+  const picked = card.querySelector(".level-pick:checked");
+  return picked ? Number(picked.value) : null;
+};
 $("#drafts").addEventListener("click", async (ev) => {
   const btn = ev.target.closest("button[data-draft]"); if (!btn) return;
   const card = btn.closest(".draft"), id = btn.dataset.draft, status = $("#log-status");
   btn.disabled = true;
   try {
+    const draft = $("#drafts")._drafts[id];
+    const levels = isLevelsAnswer(draft);
     if (btn.classList.contains("commit")) {
-      // Lock the ticks, then (and only then) show the AI's reading.
-      const boxes = [...card.querySelectorAll(".tick")];
-      boxes.forEach((t) => (t.disabled = true));
-      card.querySelector(".reveal").innerHTML = draftRevealHtml($("#drafts")._drafts[id], boxes.map((t) => t.checked), $("#drafts")._labels);
+      // Lock her answer, then (and only then) show the AI's reading.
+      if (levels) {
+        const pick = chosenLevel(card);
+        if (pick === null) { say(status, "Pick the level your answer meets."); return; }
+        for (const r of card.querySelectorAll(".level-pick")) r.disabled = true;
+        card.querySelector(".reveal").innerHTML = draftRevealHtml(draft, pick, $("#drafts")._labels);
+      } else {
+        const boxes = [...card.querySelectorAll(".tick")];
+        boxes.forEach((t) => (t.disabled = true));
+        card.querySelector(".reveal").innerHTML = draftRevealHtml(draft, boxes.map((t) => t.checked), $("#drafts")._labels);
+      }
       btn.hidden = true;
       return;
     }
     if (btn.classList.contains("reject")) {
       if (!confirm("Throw this draft away? It will not count for anything.")) return;
       await post(`/api/pending/${id}/reject`);
+    } else if (levels) {
+      const pick = chosenLevel(card);
+      if (pick === null) { say(status, "Pick the level your answer meets."); return; }
+      await post(`/api/pending/${id}/confirm`, { edits: buildLevelConfirmEdits(draft, pick) });
     } else {
       const ticks = [...card.querySelectorAll(".tick")].map((t) => t.checked);
       if (!ticks.some(Boolean) && !confirm("No mark points ticked: this records 0 marks. Continue?")) return;
-      await post(`/api/pending/${id}/confirm`, { edits: buildConfirmEdits($("#drafts")._drafts[id], ticks) });
+      await post(`/api/pending/${id}/confirm`, { edits: buildConfirmEdits(draft, ticks) });
     }
     card.remove();
     if (!document.querySelector(".draft")) $("#drafts").textContent = "Nothing waiting for you.";

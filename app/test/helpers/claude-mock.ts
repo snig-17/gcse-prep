@@ -21,21 +21,37 @@ export type MockQuestion = {
   statementCodes?: string[];
   losses?: { statementCode: string; errorCategory: string }[];
   markPoints?: { text: string; statementCode: string; errorCategory: string }[];
+  levels?: { level: number; marksFrom: number; marksTo: number; text: string }[];
 };
+
+/** Three bands over the question's marks: the shape a levels mark scheme actually has. */
+function defaultLevels(marks: number) {
+  const cut = Math.max(1, Math.ceil(marks / 3));
+  const bands: { level: number; marksFrom: number; marksTo: number; text: string }[] = [];
+  for (let from = 1, level = 1; from <= marks; from += cut, level++) {
+    bands.push({ level, marksFrom: from, marksTo: Math.min(marks, from + cut - 1), text: `LEVEL-DESCRIPTOR L${level} judgement supported against stated criteria` });
+  }
+  return bands;
+}
 
 /** Stubs global fetch so the Anthropic SDK receives a diagnosis of `questions`. */
 export function mockDiagnosis(questions: MockQuestion[]) {
   const full = questions.map((q) => {
     const base = { marksAvailable: 2, marksAwarded: 2, questionType: "short", statementCodes: [] as string[], losses: [], ...q };
-    // Default: one wording per mark, all on the question's first statement.
+    const isLevels = base.questionType === "extended_levels";
+    // Default: one wording per mark, all on the question's first statement. A levels-marked
+    // question gets level descriptors and NO mark points instead (design 7.2a).
     const markPoints =
       q.markPoints ??
-      Array.from({ length: base.marksAvailable }, (_, i) => ({
-        text: `MP-WORDING Q${q.number} point ${i + 1}`,
-        statementCode: base.statementCodes[0] ?? "",
-        errorCategory: "no_working_shown",
-      }));
-    return { ...base, markPoints };
+      (isLevels
+        ? []
+        : Array.from({ length: base.marksAvailable }, (_, i) => ({
+            text: `MP-WORDING Q${q.number} point ${i + 1}`,
+            statementCode: base.statementCodes[0] ?? "",
+            errorCategory: "no_working_shown",
+          })));
+    const levels = q.levels ?? (isLevels ? defaultLevels(base.marksAvailable) : []);
+    return { ...base, markPoints, levels };
   });
   const m = {
     id: "msg_1", type: "message", role: "assistant", model: "claude-opus-5-5", stop_reason: "end_turn", stop_sequence: null,

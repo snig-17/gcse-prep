@@ -6,6 +6,7 @@ import appJs from "../public/app.js?raw";
 import {
   answersHtml, draftRevealHtml, STATE_LABELS, buildConfirmEdits, calibrationHtml, captureNotices, coverageHtml, draftCardHtml,
   escalationsHtml, noticesHtml, planNote, scoreFromTicks, todayHtml, todayItemHtml, ACTION_CONDITIONS,
+  buildLevelConfirmEdits, levelMarks,
 } from "../public/logic.js";
 
 const draft = (o: Record<string, unknown> = {}) => ({
@@ -301,5 +302,100 @@ describe("IMPORTANT 2: an escalated answer is marked where the teacher's mark is
   it("says which answers are the escalated ones", () => {
     expect(answersHtml([answer({ escalated: true })])).toMatch(/Take to your teacher/);
     expect(answersHtml([answer({ escalated: false })])).not.toMatch(/Take to your teacher/);
+  });
+});
+
+// ---- CRITICAL 2 (final review): the tick list is applied to levels-marked answers ----
+// Before the fix, draftCardHtml rendered `marksAvailable` checkboxes for EVERY question, so a
+// History 16-marker or the J277 8-marker got 8 or 16 tick boxes labelled as mark-scheme wording the
+// model had to invent, and the count became her score, her mastery evidence, her coverage and her
+// calibration input. Design 7.2a: level descriptors, a single-choice picker, a flag not a verdict.
+describe("design 7.2a: a levels-marked answer gets a level picker, never a tick list", () => {
+  const bands = [
+    { idx: 0, level: 1, marksFrom: 1, marksTo: 4, text: "simple statements, no judgement" },
+    { idx: 1, level: 2, marksFrom: 5, marksTo: 8, text: "explains, with some support" },
+    { idx: 2, level: 3, marksFrom: 9, marksTo: 12, text: "judgement against stated criteria" },
+    { idx: 3, level: 4, marksFrom: 13, marksTo: 16, text: "sustained judgement, criteria stated" },
+  ];
+  const levelsDraft = (o: Record<string, unknown> = {}) =>
+    draft({ questionType: "extended_levels", marksAvailable: 16, marksAwarded: 9, markPoints: [], levels: bands, losses: [], ...o });
+
+  it("never multiplies marksAvailable into checkboxes", () => {
+    const html = draftCardHtml(levelsDraft());
+    expect(html).not.toMatch(/type="checkbox"/);
+    const inputs = html.match(/<input\b[^>]*>/g) ?? [];
+    expect(inputs).toHaveLength(4); // one per published level, NOT 16
+    for (const i of inputs) expect(i).toMatch(/type="radio"/);
+  });
+
+  it("is single-choice: every radio shares one name", () => {
+    const names = [...draftCardHtml(levelsDraft()).matchAll(/name="([^"]+)"/g)].map((m) => m[1]);
+    expect(new Set(names).size).toBe(1);
+  });
+
+  it("shows each level's own descriptor, its band and the mark it records", () => {
+    const html = draftCardHtml(levelsDraft());
+    expect(html).toMatch(/judgement against stated criteria/);
+    expect(html).toMatch(/9–12 marks; records 10/);
+    expect(html).toMatch(/marked by level/);
+    expect(html).not.toMatch(/Tick each point/);
+  });
+
+  it("still has no typed score anywhere", () => {
+    expect(draftCardHtml(levelsDraft())).not.toMatch(/type="(number|text|range|tel)"|<textarea|contenteditable/i);
+  });
+
+  it("records the middle of the band she picked, bounded by the question", () => {
+    expect(levelMarks(bands[0])).toBe(2);
+    expect(levelMarks(bands[3])).toBe(14);
+    const d = levelsDraft();
+    expect(buildLevelConfirmEdits(d, 2).marksAwarded).toBe(10);
+    expect(buildLevelConfirmEdits(d, 0).marksAwarded).toBe(2);
+    expect(() => buildLevelConfirmEdits(d, 9)).toThrow();
+    // the AI's own reading never leaks into what is recorded
+    expect(buildLevelConfirmEdits(levelsDraft({ marksAwarded: 16 }), 0).marksAwarded).toBe(2);
+  });
+
+  it("attributes no loss, and credits a statement only on the top band", () => {
+    const d = levelsDraft();
+    expect(buildLevelConfirmEdits(d, 3).losses).toEqual([]);
+    expect(buildLevelConfirmEdits(d, 3).statements.every((s: any) => s.correct)).toBe(true);
+    // a lower band lost marks and nothing says which statement they were lost on
+    expect(buildLevelConfirmEdits(d, 1).statements.every((s: any) => s.correct === false)).toBe(true);
+  });
+
+  it("says nothing of the AI's reading until she has locked her level", () => {
+    const html = draftCardHtml(levelsDraft());
+    expect(html).not.toMatch(/\b9 of 16\b|AI/);
+    expect(html).toMatch(/class="reveal"><\/div>/);
+  });
+
+  it("after locking, the AI's reading is a disagreement FLAG and points at her teacher", () => {
+    const html = draftRevealHtml(levelsDraft(), 2);
+    expect(html).toMatch(/Level 3/);
+    expect(html).toMatch(/flag, not a verdict/);
+    expect(html).toMatch(/not reliable enough/);
+    expect(html).toMatch(/teacher/);
+    // the AI's 9 sits inside the 9-12 band she picked, and that is said plainly
+    expect(html).toMatch(/sits inside the level you picked/);
+    expect(draftRevealHtml(levelsDraft(), 0)).toMatch(/a different level from the one you picked/);
+  });
+
+  it("with no descriptors it offers nothing to mark against and sends her to her teacher", () => {
+    const html = draftCardHtml(levelsDraft({ levels: [] }));
+    expect(html).not.toMatch(/<input/);
+    expect(html).toMatch(/take the answer to your teacher/i);
+    expect(html).toMatch(/Reject draft/);
+  });
+
+  it("a short or calculation question still gets its real tick list", () => {
+    const html = draftCardHtml(draft({ questionType: "short" }));
+    expect((html.match(/type="checkbox"/g) ?? [])).toHaveLength(4);
+    expect(html).not.toMatch(/type="radio"/);
+  });
+
+  it("app.js uses the level payload for a levels card and the ticks for the others", () => {
+    expect(appJs).toMatch(/buildLevelConfirmEdits/);
+    expect(appJs).toMatch(/isLevelsAnswer\(draft\)/);
   });
 });

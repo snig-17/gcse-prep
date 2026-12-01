@@ -210,7 +210,10 @@ async function run(env: CaptureEnv, captureId: number, claimedAt: string, r2Key:
         origin: "ai_pending",
         captureId,
         ...attribution(q, idByCode),
+        // A levels answer carries descriptors and no mark points, and the other types the reverse
+        // (design 7.2a). claude.ts already clears the wrong one; recordAttempt refuses both.
         markPoints: q.markPoints.map((p) => ({ text: p.text, statementId: p.statementCode ? idByCode.get(p.statementCode) ?? null : null, errorCategory: p.errorCategory })),
+        levels: q.levels.map((l) => ({ level: l.level, marksFrom: l.marksFrom, marksTo: l.marksTo, text: l.text })),
       }),
     );
   }
@@ -262,6 +265,7 @@ async function discard(db: D1Database, captureId: number, claimedAt: string): Pr
   const mine = "SELECT id FROM question_attempt WHERE capture_id = ?1 AND origin = 'ai_pending'";
   await db.batch([
     db.prepare(`DELETE FROM draft_mark_point WHERE ${held} AND question_attempt_id IN (${mine})`).bind(captureId, claimedAt),
+    db.prepare(`DELETE FROM draft_level WHERE ${held} AND question_attempt_id IN (${mine})`).bind(captureId, claimedAt),
     db.prepare(`DELETE FROM mark_loss WHERE ${held} AND question_attempt_id IN (${mine})`).bind(captureId, claimedAt),
     db.prepare(`DELETE FROM attempt_statement WHERE ${held} AND question_attempt_id IN (${mine})`).bind(captureId, claimedAt),
     db.prepare(`DELETE FROM question_attempt WHERE ${held} AND capture_id = ?1 AND origin = 'ai_pending'`).bind(captureId, claimedAt),

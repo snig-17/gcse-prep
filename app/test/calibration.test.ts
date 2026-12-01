@@ -153,9 +153,14 @@ describe("escalationList", () => {
     expect(await escalationList(db, now, -1)).toEqual([]);
   });
 
-  it("ignores gaps too small to be worth a teacher's time", async () => {
+  // Superseded by design 7.2a (final whole-branch review): a model marking against level
+  // descriptors is not reliable enough for its AGREEMENT to clear an answer either, so every
+  // levels answer is eligible. The gap still orders the list, so the contested ones come first.
+  it("keeps a small-gap levels answer eligible, but behind every bigger disagreement", async () => {
     await seed([{ type: "extended_levels", gap: 1 }, { type: "extended_levels", gap: 0 }]);
-    expect(await escalationList(db, now, 3)).toEqual([]);
+    expect((await escalationList(db, now, 3)).map((x) => x.gap)).toEqual([1, 0]);
+    await seed([{ type: "extended_levels", gap: 6 }]);
+    expect((await escalationList(db, now, 2)).map((x) => x.gap)).toEqual([6, 1]);
   });
 
   it("only looks at the last fortnight", async () => {

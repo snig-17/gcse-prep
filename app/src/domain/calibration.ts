@@ -39,7 +39,16 @@ export type Escalation = {
 
 /** Fewer paired readings than this is not a measurement. */
 export const MIN_CALIBRATION_SAMPLE = 3;
-/** A levels answer is only worth her teacher's time if the readers differ by at least this many marks. */
+/**
+ * A disagreement of at least this many marks puts a levels answer at the TOP of the list.
+ *
+ * It is no longer a filter. Design 7.2a: "every levels answer is eligible for teacher escalation,
+ * which is where its real check lives". A model marking against level descriptors is not reliable
+ * enough to be authoritative, so its AGREEMENT with her is not evidence either - excluding the
+ * answers it happened to agree with was excluding them on the strength of a reading the spec says
+ * must not be treated as a verdict. The list is still hard-capped and still ordered by gap, so the
+ * answers where the readers differ most are the ones she is told to take first.
+ */
 export const ESCALATION_MIN_GAP = 2;
 export const ESCALATION_WINDOW_DAYS = 14;
 
@@ -158,9 +167,13 @@ export async function disagreements(db: D1Database, thresholdMarks: number): Pro
 }
 
 /**
- * The few answers worth her teacher's time this fortnight: levels-marked questions only,
- * disagreement of at least ESCALATION_MIN_GAP, not already teacher-marked, one entry per attempt (its largest gap), biggest
- * gap first, then the larger question, then the more recent. Hard-capped at `limit`.
+ * The few answers worth her teacher's time this fortnight: levels-marked questions only, not
+ * already teacher-marked, one entry per attempt (its largest gap), biggest gap first, then the
+ * larger question, then the more recent. Hard-capped at `limit`.
+ *
+ * EVERY levels answer is eligible, whatever the gap (design 7.2a): levels marking is the one place
+ * the tool cannot check itself, so a slot is better spent on an answer the model agreed with than
+ * left empty. Ordering by gap keeps the contested ones first.
  */
 export async function escalationList(db: D1Database, now: Date, limit: number): Promise<Escalation[]> {
   if (!Number.isFinite(limit) || limit < 1) return [];
@@ -168,10 +181,9 @@ export async function escalationList(db: D1Database, now: Date, limit: number): 
   const { results } = await db
     .prepare(
       `${PAIRS_SQL} AND qa.question_type = 'extended_levels' AND qa.date >= ?1 AND qa.date <= ?2
-          ${NOT_TEACHER_MARKED}
-          AND ABS(s.marks - o.marks) >= ?3`,
+          ${NOT_TEACHER_MARKED}`,
     )
-    .bind(since, now.toISOString(), ESCALATION_MIN_GAP)
+    .bind(since, now.toISOString())
     .all<PairRow>();
   const best = new Map<number, Disagreement>();
   for (const r of results) {

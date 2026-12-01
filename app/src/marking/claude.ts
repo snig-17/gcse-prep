@@ -19,6 +19,8 @@ export interface MarkingEnv {
 export class DiagnosisError extends Error {}
 
 const MAX_POINT_CHARS = 200;
+/** No published levels scheme has more bands than this; a longer list is model noise. */
+const MAX_LEVELS = 8;
 const MODEL = "claude-opus-5-5"; // never a date-suffixed variant
 
 /**
@@ -83,7 +85,12 @@ function validate(raw: RawQuestion[] | undefined, spine: Set<string>): QuestionD
     for (const l of losses) {
       if (!ERROR_CATEGORY_KEYS.includes(l.errorCategory)) throw new DiagnosisError(`unknown error category "${l.errorCategory}" in ${q.number}`);
     }
-    const rawPoints = Array.isArray(q.markPoints) ? q.markPoints : [];
+    // A levels-marked answer has level descriptors and NO per-mark points (design 7.2a). The
+    // prompt says so, but the rule is enforced here too: a model that returns 16 invented points
+    // for a 16-marker must not be able to put 16 tick boxes in front of her. Dropped, not failed,
+    // for the same reason over-reported points are trimmed: a retry costs a whole paper.
+    const isLevels = q.questionType === "extended_levels";
+    const rawPoints = isLevels ? [] : Array.isArray(q.markPoints) ? q.markPoints : [];
     // At most one point per available mark; a model that over-reports is trimmed, not failed (a retry costs a whole paper).
     const markPoints = rawPoints.slice(0, q.marksAvailable).map((p) => {
       if (typeof p?.text !== "string") throw new DiagnosisError(`invalid mark point in ${q.number}`);
@@ -92,8 +99,20 @@ function validate(raw: RawQuestion[] | undefined, spine: Set<string>): QuestionD
       if (!ERROR_CATEGORY_KEYS.includes(p.errorCategory)) throw new DiagnosisError(`unknown error category in a mark point of ${q.number}`);
       return { text: p.text.trim().slice(0, MAX_POINT_CHARS), statementCode: code, errorCategory: p.errorCategory };
     });
+    const levels = (isLevels && Array.isArray(q.levels) ? q.levels : []).slice(0, MAX_LEVELS).map((l, i) => {
+      if (typeof l?.text !== "string") throw new DiagnosisError(`invalid level descriptor in ${q.number}`);
+      if (!Number.isInteger(l.level) || !Number.isInteger(l.marksFrom) || !Number.isInteger(l.marksTo)) {
+        throw new DiagnosisError(`invalid level band in ${q.number}`);
+      }
+      // A band must be a band, and must fit the question. Nonsense here would become a nonsense
+      // mark the moment she picked that level.
+      if (l.marksFrom < 0 || l.marksTo < l.marksFrom || l.marksTo > q.marksAvailable) {
+        throw new DiagnosisError(`level band out of range in ${q.number}`);
+      }
+      return { level: l.level ?? i + 1, marksFrom: l.marksFrom, marksTo: l.marksTo, text: l.text.trim().slice(0, MAX_POINT_CHARS) };
+    });
     const all = [...new Set([...codes, ...losses.map((l) => l.statementCode)])];
     // Zero statements => unmapped, kept in the output so its marks stay in the ledger.
-    return { ...q, statementCodes: all, losses, markPoints, unmapped: all.length === 0 };
+    return { ...q, statementCodes: all, losses, markPoints, levels, unmapped: all.length === 0 };
   });
 }

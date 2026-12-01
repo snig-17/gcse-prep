@@ -73,6 +73,61 @@ export function buildConfirmEdits(draft, ticks) {
   return { marksAwarded, losses, statements };
 }
 
+// ---- Marking: levels-marked answers (design 7.2a) ----------------------------------------------
+// A History 16-marker and the J277 8-marker have LEVEL DESCRIPTORS, not per-mark points. The first
+// build rendered `marksAvailable` tick boxes for them against wording the model had to invent, and
+// recorded the count as her score, her mastery evidence, her coverage and her calibration input.
+// Here a levels answer gets a single-choice level picker and nothing else; the AI's reading is a
+// disagreement flag, never a verdict, and every such answer is eligible for teacher escalation.
+
+export const isLevelsAnswer = (draft) => draft.questionType === "extended_levels";
+
+/**
+ * The mark a chosen level records: the middle of the band, floored. A level is a judgement against
+ * published criteria (which keeps the no-typed-score rule), so SOME mark has to be derived from the
+ * band; the middle is the only choice that is neither generous nor harsh, and the card says the
+ * number out loud. The real check on a levels answer is her teacher, not this arithmetic.
+ */
+export function levelMarks(level) {
+  return Math.floor((level.marksFrom + level.marksTo) / 2);
+}
+
+/**
+ * The confirm payload for a levels draft, from the level she picked. No loss can be attributed:
+ * a levels mark scheme names no per-mark points, so nothing says WHICH statement a missing mark
+ * belongs to. The same rule the capture pipeline applies to its own unattributed drafts therefore
+ * applies here - credit a statement only when she picked the TOP band, and otherwise credit none,
+ * because marks were lost and nothing says where.
+ */
+export function buildLevelConfirmEdits(draft, chosenIndex) {
+  const levels = draft.levels ?? [];
+  const chosen = levels[chosenIndex];
+  if (!chosen) throw new Error("pick the level your answer meets");
+  const marksAwarded = Math.min(levelMarks(chosen), draft.marksAvailable);
+  const topBand = chosenIndex === levels.length - 1;
+  return {
+    marksAwarded,
+    losses: [],
+    statements: (draft.statements ?? []).map((s) => ({ statementId: s.statementId, correct: topBand })),
+  };
+}
+
+/** The level picker: one radio per published band. Never `marksAvailable` checkboxes. */
+export function levelPickerHtml(draft) {
+  const levels = draft.levels ?? [];
+  if (!levels.length) {
+    return `<p class="flag">This is a levels-marked answer and no level descriptors came back for it, so there is
+  nothing honest to mark it against here. Reject this draft and take the answer to your teacher.</p>`;
+  }
+  const items = levels
+    .map(
+      (l, i) => `<li><label class="level"><input type="radio" class="level-pick" name="level-${esc(draft.id)}" value="${esc(i)}" data-draft="${esc(draft.id)}">
+    <span><strong>Level ${esc(l.level)}</strong> <span class="muted">(${esc(l.marksFrom)}–${esc(l.marksTo)} marks; records ${esc(levelMarks(l))})</span><br>${esc(l.text)}</span></label></li>`,
+    )
+    .join("");
+  return `<ul class="levels">${items}</ul>`;
+}
+
 /**
  * One card per pending draft: the mark points, with the mark scheme's own wording, to tick. It
  * deliberately says NOTHING of the AI's reading or its loss list: seeing the model's number first
@@ -81,6 +136,17 @@ export function buildConfirmEdits(draft, ticks) {
  * @param {any} draft
  */
 export function draftCardHtml(draft) {
+  // A levels answer NEVER multiplies marksAvailable into checkboxes (design 7.2a).
+  if (isLevelsAnswer(draft)) {
+    return `<article class="draft levels-draft" data-draft="${esc(draft.id)}" data-marks="${esc(draft.marksAvailable)}" data-levels="1">
+  <header><h3>Question ${esc(draft.questionNumber)}</h3><span class="muted">${esc(draft.marksAvailable)} marks, marked by level</span></header>
+  <p class="hint">This one is marked against level descriptors, not a list of points. Read your answer against each level and pick the one it meets.</p>
+  ${levelPickerHtml(draft)}
+  <div class="reveal"></div>
+  <div class="actions"><button type="button" class="commit" data-draft="${esc(draft.id)}">Lock my level and compare</button>
+  <button type="button" class="reject secondary" data-draft="${esc(draft.id)}">Reject draft</button></div>
+</article>`;
+  }
   const points = Array.from({ length: draft.marksAvailable }, (_, i) => {
     const p = (draft.markPoints ?? [])[i];
     const label = p && p.text ? esc(p.text) : `Mark point ${i + 1} <span class="muted">(wording not available)</span>`;
@@ -97,8 +163,14 @@ export function draftCardHtml(draft) {
 </article>`;
 }
 
-/** Shown only after she has locked her ticks. `labels` maps statementId -> { code, text }. */
+/**
+ * Shown only after she has locked her ticks (or her level). `labels` maps statementId ->
+ * { code, text }. For a levels answer `ticks` is the chosen level's index: the comparison is
+ * worded as a DISAGREEMENT FLAG, because LLM marking against levels descriptors is not reliable
+ * enough to be authoritative and must not be presented as if it were (design 7.2 and 7.2a).
+ */
 export function draftRevealHtml(draft, ticks, labels = {}) {
+  if (isLevelsAnswer(draft)) return levelRevealHtml(draft, ticks);
   const mine = scoreFromTicks(ticks);
   const lost = (draft.losses ?? [])
     .map((l) => {
@@ -112,6 +184,22 @@ export function draftRevealHtml(draft, ticks, labels = {}) {
   }</p>
   ${lost ? `<details open><summary>Where the AI thinks marks went</summary><ul class="losses">${lost}</ul></details>` : ""}
   <p><button type="button" class="confirm" data-draft="${esc(draft.id)}">Confirm ${esc(mine)} of ${esc(draft.marksAvailable)}</button></p>`;
+}
+
+/** The levels comparison: a flag she may disagree with, and a push towards her teacher. */
+export function levelRevealHtml(draft, chosenIndex) {
+  const levels = draft.levels ?? [];
+  const chosen = levels[chosenIndex];
+  if (!chosen) return `<p class="flag">Pick the level your answer meets first.</p>`;
+  const mine = Math.min(levelMarks(chosen), draft.marksAvailable);
+  const inBand = draft.marksAwarded >= chosen.marksFrom && draft.marksAwarded <= chosen.marksTo;
+  return `<p class="compare">You judged this <strong>Level ${esc(chosen.level)}</strong> (${esc(chosen.marksFrom)}–${esc(chosen.marksTo)} marks), which records ${esc(mine)} of ${esc(draft.marksAvailable)}. The AI read it as ${esc(draft.marksAwarded)} of ${esc(draft.marksAvailable)}.</p>
+  <p class="flag">${
+    inBand
+      ? "That sits inside the level you picked."
+      : "That is a different level from the one you picked."
+  } This is a flag, not a verdict: a model marking against level descriptors is not reliable enough to settle it, so take this answer to your teacher. It is on your escalation list for exactly that.</p>
+  <p><button type="button" class="confirm" data-draft="${esc(draft.id)}">Confirm Level ${esc(chosen.level)} (${esc(mine)} of ${esc(draft.marksAvailable)})</button></p>`;
 }
 
 /**

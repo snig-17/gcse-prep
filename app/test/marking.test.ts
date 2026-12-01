@@ -23,7 +23,7 @@ const aPaper = (o: Partial<PaperDiagnosisInput> = {}): PaperDiagnosisInput => ({
 });
 const paperWith = (n: number) => aPaper();
 
-type Q = { number: string; marksAvailable?: number; marksAwarded?: number; questionType?: string; statementCodes?: string[]; losses?: any[] };
+type Q = { number: string; marksAvailable?: number; marksAwarded?: number; questionType?: string; statementCodes?: string[]; losses?: any[]; markPoints?: any[]; levels?: any[] };
 const q = (o: Q) => ({ marksAvailable: 2, marksAwarded: 2, questionType: "short", statementCodes: ["1.1.1"], losses: [], ...o });
 
 function validResponse(usage: Record<string, number> = {}, questions: Q[] = [q({ number: "Q1" })]) {
@@ -345,5 +345,62 @@ describe("failure handling and the no-persistence rule", () => {
     const f = mockFetch(validResponse());
     await expect(diagnosePaper(env, aPaper({ script: { kind: "images", images: [] } }))).rejects.toThrow();
     expect(f).not.toHaveBeenCalled();
+  });
+});
+
+// ---- CRITICAL 2 (final review): the tick list is not for levels-marked answers (design 7.2a) ----
+describe("levels-marked questions get descriptors, never a per-mark tick list", () => {
+  const levels = (n: number) => [
+    { level: 1, marksFrom: 1, marksTo: Math.floor(n / 2), text: "describes, with little support" },
+    { level: 2, marksFrom: Math.floor(n / 2) + 1, marksTo: n, text: "reaches a judgement against stated criteria" },
+  ];
+
+  it("the prompt asks for the level descriptors and forbids inventing per-mark points", async () => {
+    mockFetch(validResponse());
+    await diagnosePaper(env, aPaper());
+    const system = JSON.stringify(lastBody.system);
+    expect(system).toMatch(/extended_levels/);
+    expect(system).toMatch(/level descriptors/i);
+    expect(system).toMatch(/NEVER invent one point per available mark/i);
+    // and the response schema has somewhere to put them
+    const props = lastBody.output_config.format.schema.properties.questions.items;
+    expect(props.required).toContain("levels");
+    expect(Object.keys(props.properties.levels.items.properties).sort()).toEqual(["level", "marksFrom", "marksTo", "text"]);
+  });
+
+  it("keeps the bands a levels question returns", async () => {
+    mockFetch(validResponse({}, [{ number: "6", marksAvailable: 16, marksAwarded: 9, questionType: "extended_levels", levels: levels(16) } as any]));
+    const r = await diagnosePaper(env, aPaper());
+    expect(r.questions[0].levels).toHaveLength(2);
+    expect(r.questions[0].levels[1]).toEqual({ level: 2, marksFrom: 9, marksTo: 16, text: "reaches a judgement against stated criteria" });
+  });
+
+  it("DROPS per-mark points a model returns for a levels question: 16 invented tick boxes never reach her", async () => {
+    const invented = Array.from({ length: 16 }, (_, i) => ({ text: `invented point ${i + 1}`, statementCode: "1.1.1", errorCategory: "spag" }));
+    mockFetch(validResponse({}, [
+      { number: "6", marksAvailable: 16, marksAwarded: 9, questionType: "extended_levels", markPoints: invented, levels: levels(16) } as any,
+    ]));
+    const r = await diagnosePaper(env, aPaper());
+    expect(r.questions[0].markPoints).toEqual([]);
+    expect(r.questions[0].levels.length).toBeGreaterThan(0);
+  });
+
+  it("keeps bands off a question that is not levels-marked", async () => {
+    const points = [{ text: "a real mark point", statementCode: "1.1.1", errorCategory: "spag" }];
+    mockFetch(validResponse({}, [{ number: "1", marksAvailable: 4, questionType: "short", markPoints: points, levels: levels(4) } as any]));
+    const r = await diagnosePaper(env, aPaper());
+    expect(r.questions[0].levels).toEqual([]);
+    expect(r.questions[0].markPoints).toHaveLength(1);
+  });
+
+  it("refuses a band that is not a band, or does not fit the question", async () => {
+    const bad = (l: any) =>
+      validResponse({}, [{ number: "6", marksAvailable: 8, marksAwarded: 4, questionType: "extended_levels", levels: [l] } as any]);
+    mockFetch(bad({ level: 1, marksFrom: 5, marksTo: 2, text: "backwards" }));
+    await expect(diagnosePaper(env, aPaper())).rejects.toThrow(/level band out of range/i);
+    mockFetch(bad({ level: 1, marksFrom: 1, marksTo: 99, text: "bigger than the question" }));
+    await expect(diagnosePaper(env, aPaper())).rejects.toThrow(/level band out of range/i);
+    mockFetch(bad({ level: 1, marksFrom: 1, marksTo: 4, text: 7 }));
+    await expect(diagnosePaper(env, aPaper())).rejects.toThrow(/invalid level descriptor/i);
   });
 });

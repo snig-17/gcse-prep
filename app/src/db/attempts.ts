@@ -30,6 +30,15 @@ export type StatementResult = { statementId: number; correct: boolean };
 export type MarkPointInput = { text: string; statementId: number | null; errorCategory: string };
 export type DraftMarkPoint = MarkPointInput & { idx: number };
 
+/**
+ * One published level band of a PENDING levels-marked draft; removed on confirm or reject.
+ * See migration 0011 and design 7.2a. A levels answer has these INSTEAD OF mark points: never
+ * both, which validate() enforces, so no code path can put one tick box per available mark in
+ * front of a question whose mark scheme has no per-mark points.
+ */
+export type LevelInput = { level: number; marksFrom: number; marksTo: number; text: string };
+export type DraftLevel = LevelInput & { idx: number };
+
 export type AttemptInput = {
   paperId: number;
   questionNumber: string;
@@ -49,6 +58,8 @@ export type AttemptInput = {
   losses?: MarkLossInput[];
   /** Only for `ai_pending` drafts: the tick list's wording, one per mark at most. */
   markPoints?: MarkPointInput[];
+  /** Only for `ai_pending` drafts of `extended_levels` questions: the level picker's bands. */
+  levels?: LevelInput[];
 };
 
 export type PendingAttempt = {
@@ -64,6 +75,8 @@ export type PendingAttempt = {
   losses: MarkLossInput[];
   /** Mark-point wording for the tick list, in mark-scheme order. Present only while pending. */
   markPoints: DraftMarkPoint[];
+  /** Level bands for the level picker, in order. Present only while pending, and only for levels answers. */
+  levels: DraftLevel[];
 };
 
 // Re-exported so existing importers keep working; the definitions live in the domain layer.
@@ -112,6 +125,20 @@ function validate(input: AttemptInput): AttemptInput {
     if (typeof p.text !== "string" || p.text.length > 400) bad("invalid markPoint text");
     if (p.statementId !== null && !Number.isInteger(p.statementId)) bad("invalid markPoint statement");
     if (typeof p.errorCategory !== "string") bad("invalid markPoint category");
+  }
+  // Design 7.2a, enforced at the boundary and not only in the view: a levels-marked answer has
+  // level descriptors, never a per-mark tick list, because its mark scheme has no per-mark points.
+  const levels = input.levels ?? [];
+  if (input.questionType === "extended_levels") {
+    if (points.length > 0) bad("a levels-marked answer has level descriptors, never per-mark points");
+  } else if (levels.length > 0) {
+    bad("level descriptors belong to extended_levels answers only");
+  }
+  if (levels.length > 0 && input.origin !== "ai_pending") bad("levels belong to AI drafts only");
+  for (const l of levels) {
+    if (typeof l.text !== "string" || l.text.length > 400) bad("invalid level text");
+    if (!Number.isInteger(l.level) || !Number.isInteger(l.marksFrom) || !Number.isInteger(l.marksTo)) bad("invalid level band");
+    if (l.marksFrom < 0 || l.marksTo < l.marksFrom || l.marksTo > a) bad("level band out of range");
   }
   return { ...input, at: new Date(input.at).toISOString() };
 }
@@ -272,12 +299,18 @@ export async function recordAttempt(db: D1Database, raw: AttemptInput): Promise<
         db.prepare("INSERT INTO draft_mark_point (question_attempt_id, idx, text, statement_id, error_category_id) VALUES (?, ?, ?, ?, ?)").bind(id, idx, p.text, p.statementId, cat.id),
       );
     }
+    for (const [idx, l] of (input.levels ?? []).entries()) {
+      kids.push(
+        db.prepare("INSERT INTO draft_level (question_attempt_id, idx, level, marks_from, marks_to, text) VALUES (?, ?, ?, ?, ?, ?)").bind(id, idx, l.level, l.marksFrom, l.marksTo, l.text),
+      );
+    }
     // Her own mark, kept as a reading so calibration can compare it with the model's and the
     // teacher's. In the same batch as the children so the rollback below covers it.
     if (input.origin === "manual") kids.push(readingStatement(db, id, "self", input.marksAwarded));
     if (kids.length) await db.batch(kids);
   } catch (e) {
     await db.batch([
+      db.prepare("DELETE FROM draft_level WHERE question_attempt_id = ?").bind(id),
       db.prepare("DELETE FROM draft_mark_point WHERE question_attempt_id = ?").bind(id),
       db.prepare("DELETE FROM mark_reading WHERE question_attempt_id = ?").bind(id),
       db.prepare("DELETE FROM mark_loss WHERE question_attempt_id = ?").bind(id),
@@ -321,6 +354,10 @@ async function loadAttempt(db: D1Database, id: number): Promise<(PendingAttempt 
     )
     .bind(id)
     .all<{ idx: number; text: string; statement_id: number | null; key: string | null }>();
+  const lv = await db
+    .prepare("SELECT idx, level, marks_from, marks_to, text FROM draft_level WHERE question_attempt_id = ? ORDER BY idx")
+    .bind(id)
+    .all<{ idx: number; level: number; marks_from: number; marks_to: number; text: string }>();
   return {
     id: a.id,
     origin: a.origin,
@@ -334,6 +371,7 @@ async function loadAttempt(db: D1Database, id: number): Promise<(PendingAttempt 
     statements: st.results.map((r) => ({ statementId: r.statement_id, correct: r.correct === 1 })),
     losses: ls.results.map((r) => ({ statementId: r.statement_id, errorCategory: r.key })),
     markPoints: mp.results.map((r) => ({ idx: r.idx, text: r.text, statementId: r.statement_id, errorCategory: r.key ?? "" })),
+    levels: lv.results.map((r) => ({ idx: r.idx, level: r.level, marksFrom: r.marks_from, marksTo: r.marks_to, text: r.text })),
   };
 }
 
@@ -364,7 +402,7 @@ export async function confirmAttempt(db: D1Database, id: number, edits: Partial<
   const cur = await loadAttempt(db, id);
   if (!cur || cur.origin !== "ai_pending") throw new ValidationError(`attempt ${id} is not a pending draft (already confirmed, manual, or unknown)`);
 
-  const { id: _id, origin: _origin, markPoints: _points, ...base } = cur;
+  const { id: _id, origin: _origin, markPoints: _points, levels: _levels, ...base } = cur;
   const merged = validate({ ...base, ...edits, origin: "ai_pending" });
   const questionId = await resolveQuestion(db, merged);
   const kids = await childStatements(db, id, merged, true);
@@ -379,6 +417,7 @@ export async function confirmAttempt(db: D1Database, id: number, edits: Partial<
     db.prepare(`DELETE FROM attempt_statement WHERE question_attempt_id = ?1 AND ${guard}`).bind(id),
     // The wording was for her marking session only; it goes the moment she confirms.
     db.prepare(`DELETE FROM draft_mark_point WHERE question_attempt_id = ?1 AND ${guard}`).bind(id),
+    db.prepare(`DELETE FROM draft_level WHERE question_attempt_id = ?1 AND ${guard}`).bind(id),
     db
       .prepare(
         `UPDATE question_attempt SET question_id = ?2, date = ?3, conditions = ?4, marks_available = ?5,
@@ -411,6 +450,7 @@ export async function rejectAttempt(db: D1Database, id: number): Promise<void> {
   const results = await db.batch([
     db.prepare(`DELETE FROM mark_reading WHERE question_attempt_id = ?1 AND ${guard}`).bind(id),
     db.prepare(`DELETE FROM draft_mark_point WHERE question_attempt_id = ?1 AND ${guard}`).bind(id),
+    db.prepare(`DELETE FROM draft_level WHERE question_attempt_id = ?1 AND ${guard}`).bind(id),
     db.prepare(`DELETE FROM mark_loss WHERE question_attempt_id = ?1 AND ${guard}`).bind(id),
     db.prepare(`DELETE FROM attempt_statement WHERE question_attempt_id = ?1 AND ${guard}`).bind(id),
     db.prepare("DELETE FROM question_attempt WHERE id = ? AND origin = 'ai_pending'").bind(id),

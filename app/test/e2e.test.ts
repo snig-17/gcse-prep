@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildConfirmEdits, todayItemHtml } from "../public/logic.js";
 import { mockDiagnosis } from "./helpers/claude-mock";
 
-const TABLES = ["draft_mark_point", "mark_loss", "mark_reading", "attempt_statement", "question_attempt", "question", "paper", "mastery", "capture", "error_category", "exam_paper", "spec_statement"];
+const TABLES = ["draft_level", "draft_mark_point", "mark_loss", "mark_reading", "attempt_statement", "question_attempt", "question", "paper", "mastery", "capture", "error_category", "exam_paper", "spec_statement"];
 const PDF = new TextEncoder().encode("%PDF-1.7 fake");
 
 async function api(path: string, init?: RequestInit) {

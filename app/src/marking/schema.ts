@@ -44,6 +44,23 @@ export type MarkPoint = {
   errorCategory: string;
 };
 
+/**
+ * One published LEVEL of a levels-marked question (design 7.2a). A History 16-marker and the
+ * J277 8-marker are marked against level descriptors (L1 1-4, L2 5-8, ...), NOT against a list
+ * of per-mark points: asking for one point per available mark made the model invent mark-scheme
+ * wording that does not exist, and the student then ticked 14 of 16 invented points and the
+ * tool recorded 14/16 as her score, her mastery evidence, her coverage and her calibration input.
+ */
+export type LevelDescriptor = {
+  /** 1-based level number as the mark scheme prints it. */
+  level: number;
+  /** The band's mark range, inclusive. */
+  marksFrom: number;
+  marksTo: number;
+  /** The descriptor's own wording, short. */
+  text: string;
+};
+
 export type QuestionDiagnosis = {
   number: string;
   marksAvailable: number;
@@ -51,7 +68,10 @@ export type QuestionDiagnosis = {
   questionType: QuestionType;
   statementCodes: string[];
   losses: Loss[];
+  /** Short and calculation questions only. ALWAYS empty for `extended_levels`. */
   markPoints: MarkPoint[];
+  /** `extended_levels` only. ALWAYS empty for the other types. */
+  levels: LevelDescriptor[];
   unmapped: boolean;
 };
 
@@ -101,7 +121,7 @@ export const DIAGNOSIS_SCHEMA = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["number", "marksAvailable", "marksAwarded", "questionType", "statementCodes", "losses", "markPoints"],
+        required: ["number", "marksAvailable", "marksAwarded", "questionType", "statementCodes", "losses", "markPoints", "levels"],
         properties: {
           number: { type: "string" },
           marksAvailable: { type: "integer" },
@@ -118,6 +138,21 @@ export const DIAGNOSIS_SCHEMA = {
                 text: { type: "string" },
                 statementCode: { type: "string" },
                 errorCategory: { type: "string", enum: [...ERROR_CATEGORY_KEYS] },
+              },
+            },
+          },
+          // Levels-marked questions have descriptors, not per-mark points (design 7.2a).
+          levels: {
+            type: "array",
+            items: {
+              type: "object",
+              additionalProperties: false,
+              required: ["level", "marksFrom", "marksTo", "text"],
+              properties: {
+                level: { type: "integer" },
+                marksFrom: { type: "integer" },
+                marksTo: { type: "integer" },
+                text: { type: "string" },
               },
             },
           },

@@ -76,8 +76,10 @@ npx wrangler d1 migrations apply gcse-revision --remote
 ```
 **Verify:** the output lists every file in `app/migrations/` as applied (compare with `ls app/migrations | wc -l`); re-running says there is nothing to apply. A skipped or half-applied migration does not fail quietly-and-safely: with unapplied migrations **every endpoint returns 500**, so the real proof is step 5b.
 `npx wrangler d1 execute gcse-revision --remote --command "SELECT name FROM sqlite_master WHERE type='table' ORDER BY 1"`
-lists `attempt_statement`, `capture`, `error_category`, `exam_paper`, `mark_loss`, `mark_reading`, `mastery`,
-`paper`, `question`, `question_attempt`, `spec_statement`.
+lists `attempt_statement`, `capture`, `draft_level`, `draft_mark_point`, `error_category`, `exam_paper`, `mark_loss`,
+`mark_reading`, `mastery`, `paper`, `question`, `question_attempt`, `spec_statement`. (The two `draft_*` tables are
+the last migrations; a database stuck a migration or two short would otherwise match this list and fail only on the
+first paper, which is exactly the half-applied state step 5b exists to catch.)
 
 **5b. Verify the app actually works against the remote database** (do this after the hostname is attached and you can reach it logged in as her, i.e. after step 6; or run it now with `npx wrangler dev --remote` and `H=http://localhost:8787`). Fetch any endpoint and require a 200 with data:
 ```
@@ -257,7 +259,20 @@ Anthropic Console.
   URL in flight (they last 10 minutes).
 - **Teacher marks** are entered on the Coverage screen ("Your teacher's marks"), bounded to the marks available.
   Calibration shows nothing until 3 answers have one. This is the one place a typed mark exists: it is third-party
-  data. Her own marks are never typed; they come from the ticks.
+  data. Her own marks are never typed; they come from the ticks (or, on a levels answer, from the level she picks).
+  Every answer on the escalation list is shown at the top of that section, tagged "Take to your teacher", whatever
+  its age: a flagged answer she cannot find is a flagged answer that never gets a teacher mark, and teacher marks
+  are the only input to the calibration figure.
+- **Levels-marked answers get a level picker, not a tick list.** A History 16-marker, a science 6-marker and the
+  J277 8-marker are marked against level descriptors, so the model returns the published bands (kept in
+  `draft_level`, deleted on confirm or reject like the mark-point wording) and she picks the one level her answer
+  meets; the mark recorded is the middle of that band. The AI's own reading of such an answer is shown afterwards
+  as a disagreement flag only, never a verdict, and every levels answer is eligible for teacher escalation. Marks
+  available are never multiplied into tick boxes for these questions.
+- **Today records its own work.** Each card on Today carries "Tested myself — got it right / got it wrong". That
+  writes a one-mark attempt against the statement under the condition the card's action means (closed book for
+  Learn and Retrieve, timed for a Drill, closed-book timed for a Timed check), through a per-subject self-test
+  paper. Those self-test attempts are deliberately left out of "Your teacher's marks".
 - **Mark-point wording is stored while a draft is pending.** The model returns each mark point's short wording
   so the tick list can show it; it is kept in `draft_mark_point` and deleted when she confirms or rejects the draft.
   This narrows "mark-scheme text is never stored" for her own database and only for the marking session; the
