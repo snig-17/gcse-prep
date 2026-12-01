@@ -404,3 +404,32 @@ describe("levels-marked questions get descriptors, never a per-mark tick list", 
     await expect(diagnosePaper(env, aPaper())).rejects.toThrow(/invalid level descriptor/i);
   });
 });
+
+// ---- IMPORTANT 1 (final review): the prompt's premise must match design 7.6 ----
+// 7.6: "She annotates nothing and writes no score." The prompt used to open "has ALREADY been
+// marked by a teacher or from the mark scheme. Read the marks the marker gave", so marksAwarded
+// and every loss were read off annotations that are not on the page - and that number is shown to
+// her as the AI's reading and is the sole input to the disagreement flag and escalation ordering.
+describe("the diagnosis premise: an UNMARKED script (design 7.6)", () => {
+  const promptText = async () => {
+    mockFetch(validResponse());
+    await diagnosePaper(env, aPaper());
+    return JSON.stringify(lastBody.system) + "\n" + JSON.stringify(lastBody.messages);
+  };
+
+  it("never claims the script is already marked, and never asks for a marker's marks", async () => {
+    const text = await promptText();
+    expect(text).not.toMatch(/ALREADY been marked/i);
+    expect(text).not.toMatch(/Read the marks the marker gave/i);
+    expect(text).not.toMatch(/marks the (marker|teacher) (gave|awarded)/i);
+    // "Marked script for paper ..." in the user turn was the same false premise.
+    expect(text).not.toMatch(/Marked script for paper/);
+  });
+
+  it("says the script is unmarked and is to be marked against the supplied mark scheme", async () => {
+    const text = await promptText();
+    expect(text).toMatch(/UNMARKED/);
+    expect(text).toMatch(/no marker's annotations and no score/i);
+    expect(text).toMatch(/against the mark scheme supplied/i);
+  });
+});

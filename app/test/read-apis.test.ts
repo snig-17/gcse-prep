@@ -6,6 +6,7 @@ import { runScheduled } from "../src/cron";
 import { decayAll } from "../src/db/decay";
 import { computeCoverage, computeToday, PLAN_DEFAULT_DAYS, PLAN_END_BUFFER_DAYS, PLAN_START } from "../src/db/readmodel";
 import type { MasteryRow, MasteryState } from "../src/domain/mastery";
+import { ERROR_WINDOW_DAYS } from "../src/domain/scheduler";
 
 const db = env.DB;
 const DAY = 86_400_000;
@@ -424,5 +425,69 @@ describe("GET /api/today", () => {
       expect(item.action).toBe("drill");
       expect((await computeCoverage(db, NOW))["4BI1"].attempted).toBe(1);
     });
+  });
+});
+
+// ---- IMPORTANT 3 (final review): error clusters must expire ----
+// The loss query took the last 10 losses with no time window at all, and describe() checks the
+// cluster before the state. So a `retained` statement answered correctly under timed conditions
+// eleven days ago read "Keeps going wrong the same way (sig figs, 3 recent)" - both claims false.
+describe("error clusters expire", () => {
+  const lossAttempt = (statementId: number, at: string) =>
+    attempt({
+      at, marksAvailable: 3, marksAwarded: 0, conditions: "closed_untimed", origin: "manual",
+      losses: [
+        { statementId, errorCategory: "sig_figs" },
+        { statementId, errorCategory: "sig_figs" },
+        { statementId, errorCategory: "sig_figs" },
+      ],
+    });
+  const itemFor = async (id: number) => (await computeToday(db, NOW, 600)).items.find((i) => i.statementId === id);
+
+  it("a fresh cluster still drills, and says how many in how many days", async () => {
+    await stmt(1, "4BI1");
+    await recordAttempt(db, lossAttempt(1, ago(2)));
+    const item = (await itemFor(1))!;
+    expect(item.action).toBe("drill");
+    expect(item.reason).toMatch(/sig figs, 3 in the last \d+ days/);
+  });
+
+  it("losses older than the window are history, not a habit: no drill", async () => {
+    await stmt(1, "4BI1");
+    await recordAttempt(db, lossAttempt(1, ago(ERROR_WINDOW_DAYS + 3)));
+    const item = (await itemFor(1))!;
+    expect(item.action).not.toBe("drill");
+    expect(item.reason).not.toMatch(/Keeps going wrong/);
+  });
+
+  it("a correct closed-book attempt after the losses drops the cluster", async () => {
+    await stmt(1, "4BI1");
+    // Both inside the error window, so the TIME bound alone would leave the cluster standing:
+    // what clears it is her getting the statement right closed-book afterwards. The statement is
+    // still due (and so still in the queue), so the reason it carries is observable.
+    await recordAttempt(db, lossAttempt(1, ago(20)));
+    expect((await itemFor(1))!.action).toBe("drill"); // positive control: it IS a cluster
+    await recordAttempt(db, attempt({ statementId: 1, correct: true, at: ago(19), conditions: "closed_untimed" }));
+    const item = (await itemFor(1))!;
+    expect(await stateOf(1)).toBe("correct");
+    expect(item.action).toBe("paper");
+    expect(item.reason).not.toMatch(/Keeps going wrong|sig figs/);
+  });
+
+  it("losses AFTER the last correct attempt still count: getting it right once does not clear the habit for ever", async () => {
+    await stmt(1, "4BI1");
+    await recordAttempt(db, attempt({ statementId: 1, correct: true, at: ago(12), conditions: "closed_timed" }));
+    await recordAttempt(db, lossAttempt(1, ago(4)));
+    expect((await itemFor(1))!.action).toBe("drill");
+  });
+
+  it("a stale cluster does not inflate the score either", async () => {
+    await stmt(1, "4BI1");
+    await stmt(2, "4BI1");
+    await recordAttempt(db, lossAttempt(1, ago(ERROR_WINDOW_DAYS + 3)));
+    await recordAttempt(db, attempt({ statementId: 2, correct: false, at: ago(ERROR_WINDOW_DAYS + 3), marksAwarded: 0, conditions: "closed_untimed" }));
+    const items = (await computeToday(db, NOW, 600)).items;
+    const [a, b] = [1, 2].map((id) => items.find((i) => i.statementId === id)!);
+    expect(a.action).toBe(b.action);
   });
 });

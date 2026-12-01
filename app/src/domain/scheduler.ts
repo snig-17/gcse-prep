@@ -44,6 +44,14 @@ export const UNVERIFIED_DATE_CONFIDENCE = 0.25;
 
 /** Same error category this many times in recent attempts counts as a cluster. */
 export const CLUSTER_MIN_COUNT = 3;
+/**
+ * How far back a loss counts towards a cluster. Losses older than this are history, not a habit:
+ * without a bound, ten losses from November still read as "keeps going wrong the same way" in
+ * April, and a statement answered correctly under timed conditions eleven days ago was being told
+ * it kept going wrong. The reason string quotes this number, so the claim is checkable.
+ * db/readmodel.ts bounds its loss query by the same constant - it is the single source of truth.
+ */
+export const ERROR_WINDOW_DAYS = 21;
 export const CLUSTER_WEIGHT = 2;
 export const CLUSTER_CAP = 5;
 
@@ -226,7 +234,7 @@ function describe(s: ScoredInput, now: Date, interval: number): Pick<QueueItem, 
   if (cluster) {
     return {
       action: "drill",
-      reason: `Keeps going wrong the same way (${humanise(cluster.category)}, ${cluster.count} recent): drill that error, not the whole topic`,
+      reason: `Keeps going wrong the same way (${humanise(cluster.category)}, ${cluster.count} in the last ${ERROR_WINDOW_DAYS} days): drill that error, not the whole topic`,
     };
   }
   const days = Math.round(daysSinceAnchor(s, now));

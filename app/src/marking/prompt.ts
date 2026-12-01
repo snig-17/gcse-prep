@@ -11,8 +11,12 @@ const BREAKPOINT = { type: "ephemeral", ttl: "1h" } as const;
 export function taxonomyBlock(): string {
   const cats = ERROR_CATEGORIES.map((c) => `- ${c.key}: ${c.label}`).join("\n");
   return [
-    "You are marking a GCSE student's past-paper script that has ALREADY been marked by a teacher or from the mark scheme.",
-    "Read the marks the marker gave. For every question, work out which spec statements it tests, and for every mark lost, which statement it was lost on and why.",
+    // Design 7.6 is explicit about how a script arrives: "She annotates nothing and writes no
+    // score." The premise must match, or marksAwarded and the losses are read off annotations that
+    // are not there - and that number is shown to her as the AI's reading, and is the only input to
+    // the disagreement flag and to escalation ordering.
+    "You are marking a GCSE student's past-paper script that is UNMARKED. It carries no marker's annotations and no score: the student writes neither.",
+    "Mark each answer yourself, against the mark scheme supplied below and nothing else. For every question, decide the marks earned, work out which spec statements it tests, and for every mark lost, which statement it was lost on and why.",
     "",
     "Rules:",
     "- Use only statement codes from the spec statement list below. Never invent a code.",
@@ -84,7 +88,7 @@ export function buildMessages(input: Pick<PaperDiagnosisInput, "paperRef" | "scr
       role: "user" as const,
       content: [
         ...script,
-        { type: "text" as const, text: `Marked script for paper ${input.paperRef}. Diagnose every question on the paper.` },
+        { type: "text" as const, text: `The student's unmarked script for paper ${input.paperRef}. Mark and diagnose every question on the paper against the mark scheme supplied.` },
       ],
     },
   ];

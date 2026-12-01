@@ -9,7 +9,7 @@
 
 import { applyDecay, type MasteryRow, type MasteryState } from "../domain/mastery";
 import { decayIntervalAt, papersFor } from "../domain/papers";
-import { buildQueue, type PaperDate, type QueueItem, type ScoredInput } from "../domain/scheduler";
+import { ERROR_WINDOW_DAYS, buildQueue, type PaperDate, type QueueItem, type ScoredInput } from "../domain/scheduler";
 import { listMastery, unseenRow } from "./mastery";
 import { loadExamPapers } from "./papers";
 
@@ -75,8 +75,20 @@ async function loadStatementStates(db: D1Database, now: Date): Promise<Statement
   });
 }
 
-/** Recent error-category keys per statement, newest first, at most `limit` each. One query. */
-async function recentErrorsByStatement(db: D1Database, limit = 10): Promise<Map<number, string[]>> {
+/**
+ * Recent error-category keys per statement, newest first, at most `limit` each. One query.
+ *
+ * TWO BOUNDS, because an unbounded "last 10 losses" made two false claims at once (a `retained`
+ * statement answered correctly under timed conditions eleven days ago still read "Keeps going
+ * wrong the same way (sig figs, 3 recent)"):
+ *  1. TIME: only losses inside ERROR_WINDOW_DAYS count, which is the window the reason string
+ *     names, so "3 in the last 21 days" is a checkable statement rather than a figure of speech.
+ *  2. SUPERSESSION: a loss at or before the statement's last CLOSED-BOOK CORRECT attempt is
+ *     answered history. `mastery.last_correct_at` is exactly that instant (timed or untimed), so
+ *     once she gets the statement right closed-book, its older losses stop driving a drill.
+ */
+async function recentErrorsByStatement(db: D1Database, now: Date, limit = 10): Promise<Map<number, string[]>> {
+  const since = new Date(now.getTime() - ERROR_WINDOW_DAYS * MS_PER_DAY).toISOString();
   const { results } = await db
     .prepare(
       `SELECT statement_id, key FROM (
@@ -85,10 +97,13 @@ async function recentErrorsByStatement(db: D1Database, limit = 10): Promise<Map<
            FROM mark_loss ml
            JOIN question_attempt qa ON qa.id = ml.question_attempt_id
            JOIN error_category ec ON ec.id = ml.error_category_id
+           LEFT JOIN mastery m ON m.statement_id = ml.statement_id
           WHERE ml.statement_id IS NOT NULL AND qa.origin <> 'ai_pending'
-       ) WHERE rn <= ? ORDER BY statement_id, rn`,
+            AND qa.date >= ?2
+            AND (m.last_correct_at IS NULL OR qa.date > m.last_correct_at)
+       ) WHERE rn <= ?1 ORDER BY statement_id, rn`,
     )
-    .bind(limit)
+    .bind(limit, since)
     .all<{ statement_id: number; key: string }>();
   const out = new Map<number, string[]>();
   for (const r of results) {
@@ -106,7 +121,7 @@ export type Today = { generatedAt: string; capacityMinutes: number; items: Today
 
 export async function computeToday(db: D1Database, now: Date, capacityMinutes: number): Promise<Today> {
   const states = await loadStatementStates(db, now);
-  const errors = await recentErrorsByStatement(db);
+  const errors = await recentErrorsByStatement(db, now);
   const inputs: ScoredInput[] = states.map((s) => ({
     statementId: s.id,
     state: s.row.state,
