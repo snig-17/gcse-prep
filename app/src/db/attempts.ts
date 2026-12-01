@@ -180,9 +180,13 @@ export async function recordAttempt(db: D1Database, raw: AttemptInput): Promise<
   const id = ins.meta.last_row_id;
   try {
     const kids = await childStatements(db, id, input);
+    // Her own mark, kept as a reading so calibration can compare it with the model's and the
+    // teacher's. In the same batch as the children so the rollback below covers it.
+    if (input.origin === "manual") kids.push(readingStatement(db, id, "self", input.marksAwarded));
     if (kids.length) await db.batch(kids);
   } catch (e) {
     await db.batch([
+      db.prepare("DELETE FROM mark_reading WHERE question_attempt_id = ?").bind(id),
       db.prepare("DELETE FROM mark_loss WHERE question_attempt_id = ?").bind(id),
       db.prepare("DELETE FROM attempt_statement WHERE question_attempt_id = ?").bind(id),
       db.prepare("DELETE FROM question_attempt WHERE id = ?").bind(id),
@@ -191,8 +195,6 @@ export async function recordAttempt(db: D1Database, raw: AttemptInput): Promise<
   }
   // A pending draft stops here: it is recorded and affects nothing.
   if (input.origin === "manual") {
-    // Her own mark, kept as a reading so calibration can compare it with the model's and the teacher's.
-    await readingStatement(db, id, "self", input.marksAwarded).run();
     await recomputeMastery(db, mergedStatements(input).map((s) => s.statementId));
   }
   return id;

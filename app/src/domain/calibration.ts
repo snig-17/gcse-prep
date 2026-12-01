@@ -76,10 +76,13 @@ export function readingStatement(
 export async function recordReading(db: D1Database, attemptId: number, source: ReadingSource, marks: number): Promise<void> {
   if (!SOURCES.includes(source)) throw new ReadingError("invalid source");
   const a = await db
-    .prepare("SELECT marks_available AS n FROM question_attempt WHERE id = ?")
+    .prepare("SELECT marks_available AS n, origin FROM question_attempt WHERE id = ?")
     .bind(attemptId)
-    .first<{ n: number }>();
+    .first<{ n: number; origin: string }>();
   if (!a) throw new ReadingError(`unknown attempt ${attemptId}`);
+  // A draft's marks_available and marks can still be edited at confirmation, so a reading
+  // taken against it could be range-checked against the wrong denominator. Confirm first.
+  if (a.origin === "ai_pending") throw new ReadingError(`attempt ${attemptId} is an unconfirmed draft; confirm it before recording readings`);
   if (!Number.isInteger(marks) || marks < 0 || marks > a.n) throw new ReadingError("marks out of range");
   await readingStatement(db, attemptId, source, marks).run();
 }
@@ -126,6 +129,10 @@ const PAIRS_SQL = `
     JOIN mark_reading s ON s.question_attempt_id = qa.id AND s.source = 'self'
     JOIN mark_reading o ON o.question_attempt_id = qa.id AND o.source IN ('ai','teacher')
    WHERE qa.origin <> 'ai_pending'`;
+// Already reviewed by the teacher: re-escalating it would stop the list producing NEW teacher
+// readings, which are the only input to the bias figure.
+const NOT_TEACHER_MARKED =
+  "AND NOT EXISTS (SELECT 1 FROM mark_reading tr WHERE tr.question_attempt_id = qa.id AND tr.source = 'teacher')";
 
 function toDisagreement(r: PairRow): Disagreement {
   return {
@@ -152,7 +159,7 @@ export async function disagreements(db: D1Database, thresholdMarks: number): Pro
 
 /**
  * The few answers worth her teacher's time this fortnight: levels-marked questions only,
- * disagreement of at least ESCALATION_MIN_GAP, one entry per attempt (its largest gap), biggest
+ * disagreement of at least ESCALATION_MIN_GAP, not already teacher-marked, one entry per attempt (its largest gap), biggest
  * gap first, then the larger question, then the more recent. Hard-capped at `limit`.
  */
 export async function escalationList(db: D1Database, now: Date, limit: number): Promise<Escalation[]> {
@@ -161,6 +168,7 @@ export async function escalationList(db: D1Database, now: Date, limit: number): 
   const { results } = await db
     .prepare(
       `${PAIRS_SQL} AND qa.question_type = 'extended_levels' AND qa.date >= ?1 AND qa.date <= ?2
+          ${NOT_TEACHER_MARKED}
           AND ABS(s.marks - o.marks) >= ?3`,
     )
     .bind(since, now.toISOString(), ESCALATION_MIN_GAP)

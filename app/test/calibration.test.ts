@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 import { confirmAttempt, recomputeMastery, recordAttempt, type AttemptInput, type QuestionType } from "../src/db/attempts";
 import { getMastery } from "../src/db/mastery";
-import { calibrationBias, disagreements, escalationList, recordReading, ReadingError } from "../src/domain/calibration";
+import { calibrationBias, disagreements, escalationList, readingStatement, recordReading, ReadingError } from "../src/domain/calibration";
 import app from "../src/index";
 
 const db = env.DB;
@@ -33,10 +33,12 @@ async function pairReadings(pairs: [number, number][], source: "teacher" | "ai" 
   for (const [self, other] of pairs) {
     const id = await recordAttempt(db, attempt({
       marksAvailable: o.avail ?? Math.max(self, other), marksAwarded: Math.min(self, o.avail ?? self),
-      questionType: o.type ?? "extended_levels", at: o.at ?? D(10), origin: o.origin ?? "manual",
+      questionType: o.type ?? "extended_levels", at: o.at ?? D(10), origin: "manual",
     }));
     await recordReading(db, id, "self", self);
     await recordReading(db, id, source, other);
+    // recordReading refuses drafts, so a pending attempt with stray readings (as left by older data) is forced directly.
+    if (o.origin === "ai_pending") await db.prepare("UPDATE question_attempt SET origin = 'ai_pending' WHERE id = ?").bind(id).run();
     ids.push(id);
   }
   return ids;
@@ -47,7 +49,7 @@ describe("calibrationBias", () => {
   it("reports mean generosity across paired self and teacher readings", async () => {
     await pairReadings([[12, 10], [8, 7], [16, 14]]);
     const b = await calibrationBias(db, longAgo);
-    expect(b!.meanGapPercent).toBeCloseTo(13.5, 0);
+    expect(b!.meanGapPercent).toBeCloseTo(13.889, 2);
     expect(b!.sampleSize).toBe(3);
   });
 
@@ -64,6 +66,15 @@ describe("calibrationBias", () => {
     // Each pair: self 6, teacher 4 on a 10-marker = +20 points.
     await pairReadings([[6, 4], [6, 4], [6, 4]], "teacher", { avail: 10 });
     expect((await calibrationBias(db, longAgo))!.meanGapPercent).toBeCloseTo(20, 5);
+  });
+
+  it("is a mean of per-attempt ratios, not a pooled ratio", async () => {
+    // [self, teacher, available]: 20%, 50%, 0% -> mean 23.33. Pooled (4 / 34) would be 11.76.
+    for (const [self, teacher, avail] of [[6, 4, 10], [3, 1, 4], [2, 2, 20]]) {
+      const id = await recordAttempt(db, attempt({ marksAvailable: avail, marksAwarded: self }));
+      await recordReading(db, id, "teacher", teacher);
+    }
+    expect((await calibrationBias(db, longAgo))!.meanGapPercent).toBeCloseTo(23.333, 2);
   });
 
   it("is negative when she under-marks herself", async () => {
@@ -114,7 +125,7 @@ describe("disagreements", () => {
 
 describe("escalationList", () => {
   const seed = async (rows: { type: QuestionType; gap: number; avail?: number; at?: string }[]) => {
-    for (const r of rows) await pairReadings([[10, 10 - r.gap]], "teacher", { type: r.type, avail: r.avail ?? 16, at: r.at ?? D(10) });
+    for (const r of rows) await pairReadings([[10, 10 - r.gap]], "ai", { type: r.type, avail: r.avail ?? 16, at: r.at ?? D(10) });
   };
 
   it("escalates only levels-marked answers, highest stakes first", async () => {
@@ -154,16 +165,23 @@ describe("escalationList", () => {
   });
 
   it("lists an attempt once even with both an AI and a teacher reading", async () => {
-    const [id] = await pairReadings([[10, 6]], "teacher");
-    await recordReading(db, id, "ai", 4);
+    const [id] = await pairReadings([[10, 6]], "ai");
+    await recordReading(db, id, "ai", 6);
     const e = await escalationList(db, now, 5);
     expect(e).toHaveLength(1);
-    expect(e[0].gap).toBe(6);
+    expect(e[0].gap).toBe(4);
   });
 
   it("ties on gap go to the bigger question", async () => {
     await seed([{ type: "extended_levels", gap: 4, avail: 12 }, { type: "extended_levels", gap: 4, avail: 16 }]);
     expect((await escalationList(db, now, 3)).map((x) => x.marksAvailable)).toEqual([16, 12]);
+  });
+
+  it("drops attempts the teacher has already marked, so the list keeps producing NEW teacher readings", async () => {
+    const [marked] = await pairReadings([[10, 4]], "teacher");
+    const [fresh] = await pairReadings([[10, 6]], "ai");
+    await recordReading(db, marked, "ai", 2);
+    expect((await escalationList(db, now, 3)).map((x) => x.attemptId)).toEqual([fresh]);
   });
 
   it("never includes pending drafts", async () => {
@@ -224,6 +242,14 @@ describe("recordReading", () => {
     expect(rs).toEqual([{ marks: 2 }]);
   });
 
+  it("rejects readings for unconfirmed drafts, and the route returns 400", async () => {
+    const id = await recordAttempt(db, attempt({ marksAvailable: 4, marksAwarded: 1, questionType: "short", origin: "ai_pending" }));
+    await expect(recordReading(db, id, "teacher", 2)).rejects.toThrow(ReadingError);
+    const r = await app.fetch(new Request(`http://x/api/attempts/${id}/teacher-reading`, { method: "POST", body: JSON.stringify({ marks: 2 }) }), env as any, { waitUntil() {}, passThroughOnException() {} } as any);
+    expect(r.status).toBe(400);
+    expect((await db.prepare("SELECT COUNT(*) AS n FROM mark_reading").first<{ n: number }>())!.n).toBe(0);
+  });
+
   it("rejects out-of-range marks, unknown attempts and bad sources", async () => {
     const id = await recordAttempt(db, attempt({ marksAvailable: 4, marksAwarded: 3, questionType: "short" }));
     await expect(recordReading(db, id, "teacher", 5)).rejects.toThrow(ReadingError);
@@ -234,6 +260,31 @@ describe("recordReading", () => {
   });
 });
 
+describe("confirm's reading writes are guarded by pending", () => {
+  it("a reading write that lost the confirm race changes nothing", async () => {
+    const id = await recordAttempt(db, attempt({ marksAvailable: 4, marksAwarded: 1, questionType: "short", origin: "ai_pending" }));
+    await confirmAttempt(db, id, { marksAwarded: 3 });
+    // Request B, loaded while pending, runs its guarded writes after A confirmed.
+    await readingStatement(db, id, "self", 0, true).run();
+    await readingStatement(db, id, "ai", 4, true).run();
+    const rs = (await db.prepare("SELECT source, marks FROM mark_reading WHERE question_attempt_id = ? ORDER BY source").bind(id).all()).results;
+    expect(rs).toEqual([{ source: "ai", marks: 1 }, { source: "self", marks: 3 }]);
+  });
+});
+
+describe("concurrent confirmation", () => {
+  it("the loser of a confirm race leaves the self reading equal to the attempt's own marks", async () => {
+    const id = await recordAttempt(db, attempt({ marksAvailable: 4, marksAwarded: 1, questionType: "short", origin: "ai_pending" }));
+    const outcomes = await Promise.allSettled([confirmAttempt(db, id, { marksAwarded: 3 }), confirmAttempt(db, id, { marksAwarded: 2 })]);
+    expect(outcomes.filter((o) => o.status === "fulfilled")).toHaveLength(1);
+    const a = await db.prepare("SELECT marks_awarded AS m FROM question_attempt WHERE id = ?").bind(id).first<{ m: number }>();
+    const self = await db.prepare("SELECT marks FROM mark_reading WHERE question_attempt_id = ? AND source = 'self'").bind(id).first<{ marks: number }>();
+    expect(self!.marks).toBe(a!.m);
+    const ai = await db.prepare("SELECT marks FROM mark_reading WHERE question_attempt_id = ? AND source = 'ai'").bind(id).first<{ marks: number }>();
+    expect(ai!.marks).toBe(1);
+  });
+});
+
 describe("routes", () => {
   it("GET /api/calibration is null, not zero, with no data", async () => {
     expect(await (await get("/api/calibration")).json()).toEqual({ bias: null });
@@ -241,7 +292,7 @@ describe("routes", () => {
 
   it("GET /api/escalations caps at 5 even if asked for more", async () => {
     const recent = new Date(Date.now() - 86_400_000).toISOString();
-    for (let i = 0; i < 12; i++) await pairReadings([[10, 4]], "teacher", { at: recent });
+    for (let i = 0; i < 12; i++) await pairReadings([[10, 4]], "ai", { at: recent });
     const body: any = await (await get("/api/escalations?limit=100")).json();
     expect(body.escalations).toHaveLength(5);
     expect(((await (await get("/api/escalations")).json()) as any).escalations).toHaveLength(3);
