@@ -391,7 +391,7 @@ describe("end to end: a strong levels answer does not destroy evidence", () => {
     const captureId = await uploadFixtureScript();
     mockDiagnosis([
       {
-        number: "6", marksAvailable: 16, marksAwarded: 9, questionType: "extended_levels", statementCodes: [a],
+        number: "6", marksAvailable: 16, marksAwarded: 9, questionType: "extended_levels", statementCodes: [a], losses: [{ statementCode: a, errorCategory: "missing_unit" }],
         levels: [
           { level: 1, marksFrom: 1, marksTo: 4, text: "L1" },
           { level: 2, marksFrom: 5, marksTo: 8, text: "L2" },
@@ -405,6 +405,9 @@ describe("end to end: a strong levels answer does not destroy evidence", () => {
     // The draft records which statement the answer touched, and the AI's unattributable
     // `correct: false` with it - the shape that used to be applied verbatim.
     expect(d.statements).toEqual([{ statementId: await idOf(a), correct: false }]);
+    // ...and a LOSS on it, the second route to the same assertion: mergedStatements turns a loss
+    // into correct:false. Pins the losses half of the abstention independently of the statements half.
+    expect(d.losses).toEqual([{ statementId: await idOf(a), errorCategory: "missing_unit" }]);
     // No edits at all - not even an empty `edits` key.
     expect((await postJson(`/api/pending/${d.id}/confirm`, {})).status).toBe(200);
 
@@ -415,6 +418,8 @@ describe("end to end: a strong levels answer does not destroy evidence", () => {
     // Nothing was asserted either way: no statement evidence was written for this attempt at all.
     const rows = await env.DB.prepare("SELECT COUNT(*) n FROM attempt_statement WHERE question_attempt_id = ?").bind(d.id).first<{ n: number }>();
     expect(rows!.n).toBe(0);
+    const lossRows = await env.DB.prepare("SELECT COUNT(*) n FROM mark_loss WHERE question_attempt_id = ?").bind(d.id).first<{ n: number }>();
+    expect(lossRows!.n).toBe(0);
   });
 
   // The other side of the same boundary: abstention must not swallow the credit the TOP band
