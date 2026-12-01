@@ -337,9 +337,27 @@ export function recordControlHtml(item) {
 </div>`;
 }
 
+/**
+ * The time the meta line claims. `estimatedMinutes` for a `paper` is 8 (scheduler.ts
+ * ESTIMATED_MINUTES, ruling R34a), which is correct as a CAPACITY SHARE - one statement's worth
+ * of questions inside a sitting, so that several `paper` items can share one day instead of each
+ * pushing everything else out - but it is NOT how long the task takes. Printing "about 8 min"
+ * directly above "Sit this under time, closed book, on paper... upload the script with its mark
+ * scheme" states a number that does not describe what is being asked, in a tool whose one claim
+ * is being honest with her about numbers. So a card with no record control of its own - a
+ * `paper`, or any action this view does not know - names no minutes at all.
+ *
+ * The budget keeps the 8: this is the view, and nothing here changes what the day holds.
+ */
+export function itemTimeHtml(item) {
+  return ACTION_CONDITIONS[item.action]
+    ? ` · about ${esc(item.estimatedMinutes)} min`
+    : ` · as long as the paper takes`;
+}
+
 export function todayItemHtml(item) {
   return `<li class="item action-${esc(item.action)}" data-statement="${esc(item.statementId)}">
-  <div class="row"><span class="badge">${esc(ACTION_LABELS[item.action] ?? item.action)}</span><span class="muted">${esc(item.subject)} · about ${esc(item.estimatedMinutes)} min</span></div>
+  <div class="row"><span class="badge">${esc(ACTION_LABELS[item.action] ?? item.action)}</span><span class="muted">${esc(item.subject)}${itemTimeHtml(item)}</span></div>
   <p class="what"><span class="code">${esc(item.code)}</span> ${esc(item.text)}</p>
   <p class="why">${esc(item.reason)}</p>
   ${item.datesUnverified ? `<p class="warn">Exam date unconfirmed: how soon this is due is a guess.</p>` : ""}

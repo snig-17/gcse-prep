@@ -362,6 +362,21 @@ describe("spec 7.3a: no Today card can self-declare a timed closed-book check", 
     }
   });
 
+  // The minutes on a `paper` card are the task's budget share (8, ruling R34a), not the length of
+  // the sitting it asks for. Printed verbatim above "Sit this under time, closed book, on paper",
+  // "about 8 min" is a number that does not describe the task.
+  it("claims no minutes on a paper card, and keeps them where they are true", () => {
+    const html = todayItemHtml(item());
+    expect(html).not.toMatch(/about 8 min/);
+    expect(html).not.toMatch(/\d+\s*min\b/); // no minute figure at all, whatever the estimate
+    expect(html).toMatch(/as long as the paper takes/);
+    // the budget share itself is untouched, and the other actions still say their minutes
+    expect(todayItemHtml(item({ action: "learn", estimatedMinutes: 15 }))).toMatch(/about 15 min/);
+    expect(todayItemHtml(item({ action: "drill", estimatedMinutes: 10 }))).toMatch(/about 10 min/);
+    // and an action with no record control of its own makes no claim either
+    expect(todayItemHtml(item({ action: "future-action" }))).not.toMatch(/\d+\s*min\b/);
+  });
+
   it("an action the view does not know gets the upload link, never a default condition", () => {
     // The old fallback was `?? "closed_untimed"`, so a new action silently got a button.
     const html = todayItemHtml(item({ action: "future-action" }));
