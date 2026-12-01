@@ -1,7 +1,11 @@
 # Deploying the revision tool
 
-A person follows this top to bottom. Steps 2, 3 and 5 have now been run against the owner's real account
-(see step 3); the rest are still instructions, not results. Work in `app/`.
+A person follows this top to bottom. **Steps 2, 3 and 5 are done** against the owner's real account (see step 3);
+steps 1, 4 and 6 onwards are still instructions, not results. Work in `app/`.
+
+> **Whoever does step 4 onwards needs `wrangler` authenticated.** The sessions that did steps 2-3-5 reached
+> Cloudflare through an API connection, not the Wrangler CLI, so `wrangler secret put` and `wrangler deploy` were
+> never available to them. Run `wrangler login` (or set `CLOUDFLARE_API_TOKEN`) before step 4.
 
 > **Read this first: two things are UNVERIFIED.**
 > 1. **Access has never been tested in front of this app**, and it is the *only* authentication. No route
@@ -86,18 +90,19 @@ migrations are already applied** — all 11, recorded in wrangler's own `d1_migr
 `wrangler d1 migrations apply` will correctly report nothing to do. Step 5's table-list verification was run and
 matches. Skip to the bucket.
 
-The bucket is **not** done, and cannot be from an API session:
-```
-npx wrangler r2 bucket create gcse-scripts
-```
-R2 answers `Please enable R2 through the Cloudflare Dashboard` (error 10042) until R2 is switched on once in the
-dashboard (R2 > Overview), which needs a payment method on the account even to use the free tier. Do that first, then
-the command above. **Without the bucket there is nowhere to put an uploaded paper and `wrangler deploy` fails on the
-`SCRIPTS` binding**, so this blocks everything after it.
+**The R2 bucket is DONE too.** R2 was switched on in the dashboard by the owner on 2026-12-01 (until then the API
+answered `Please enable R2 through the Cloudflare Dashboard`, error 10042, and enabling it needs a payment method
+on the account even for the free tier). `gcse-scripts` was then created, 2026-12-01T14:49Z.
 
-**Verify:** `npx wrangler r2 bucket list` includes `gcse-scripts`, and `grep -n local-placeholder app/wrangler.jsonc`
-prints nothing. **A deploy with the placeholder fails or points at nothing.** (`test/deploy.test.ts` now pins the
-committed id to a real uuid shape, so a revert to the placeholder fails the suite.)
+So **step 3 is complete** — nothing to run here.
+
+**Verify:** `npx wrangler r2 bucket list` includes `gcse-scripts`, `npx wrangler d1 list` includes `gcse-revision`,
+and `grep -n local-placeholder app/wrangler.jsonc` prints nothing. **A deploy with the placeholder fails or points at
+nothing.** (`test/deploy.test.ts` now pins the committed id to a real uuid shape, so a revert to the placeholder fails
+the suite.)
+
+> Note: the Cloudflare D1 *list* API reports `num_tables: 0` for `gcse-revision` even though it has 13 tables —
+> that field is a lagging cached statistic. Trust the `sqlite_master` query in step 5, not the dashboard's count.
 
 ### 4. Set the three secrets
 ```
