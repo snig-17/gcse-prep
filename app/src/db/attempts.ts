@@ -463,7 +463,11 @@ export async function confirmAttempt(db: D1Database, id: number, edits: Partial<
   // attempt. The browser always sends buildLevelConfirmEdits (top band credits, any band below
   // abstains), but `POST /api/pending/:id/confirm` with no edits is a supported shape and reached
   // the draft's own attribution; so the rule lives here, where every confirm goes through.
-  const levels = (edits.questionType ?? cur.questionType) === "extended_levels";
+  // `levels` is read from what the draft IS (cur), never from a merged questionType edit: relabelling
+  // a levels draft as `short` does not turn the model's unattributable `correct: false` into a
+  // judgement, so it must not reopen the hole. (Chosen over refusing the relabel: it stays a
+  // legal correction, and explicit statements/losses in the same edit still apply.)
+  const levels = cur.questionType === "extended_levels";
   const abstained = {
     ...(levels && edits.statements === undefined ? { statements: [] } : {}),
     ...(levels && edits.losses === undefined ? { losses: [] } : {}),

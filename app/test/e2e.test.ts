@@ -422,6 +422,33 @@ describe("end to end: a strong levels answer does not destroy evidence", () => {
     expect(lossRows!.n).toBe(0);
   });
 
+  // Relabelling the draft does not turn the model's attribution into a judgement. `levels` is
+  // read from what the draft IS (cur.questionType), so a levels -> short edit cannot reopen the hole.
+  it("relabelling a sub-top-band levels draft as short on confirm does not assert its failure", async () => {
+    await getJson("/api/coverage");
+    const [a] = await bioCodes(1);
+    await certifyRetained(a);
+    const before = (await stateOf(await idOf(a)))!;
+    const captureId = await uploadFixtureScript();
+    mockDiagnosis([
+      {
+        number: "6", marksAvailable: 16, marksAwarded: 9, questionType: "extended_levels", statementCodes: [a],
+        losses: [{ statementCode: a, errorCategory: "missing_unit" }],
+        levels: [
+          { level: 1, marksFrom: 1, marksTo: 8, text: "L1" },
+          { level: 2, marksFrom: 9, marksTo: 16, text: "L2" },
+        ],
+      },
+    ]);
+    await postJson(`/api/captures/${captureId}/process`, { paperCode: "4BI1/1B", series: "2024-06", markSchemeText: "ms" });
+    const [d] = await getJson("/api/pending");
+    expect((await postJson(`/api/pending/${d.id}/confirm`, { edits: { questionType: "short" } })).status).toBe(200);
+    const after = (await stateOf(await idOf(a)))!;
+    expect(after.state).toBe("retained");
+    expect(after.anchor).toBe(before.anchor);
+    expect(after.failure).toBe(before.failure);
+  });
+
   // The other side of the same boundary: abstention must not swallow the credit the TOP band
   // earns. The AI's own mark is almost never the full 16, so if the draft kept no statement ids
   // this path would credit nothing and a top-band answer would advance no coverage at all.
