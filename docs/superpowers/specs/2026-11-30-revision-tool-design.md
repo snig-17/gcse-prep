@@ -128,6 +128,30 @@ transcribe mark schemes rather than judge against them. Four layers:
    the two or three answers where stakes are highest and the self-mark least
    trustworthy, and tells her to take those to her teacher.
 
+### 7.2a Layer 1 does NOT apply to levels-marked answers — resolving a contradiction in this spec
+
+> **Amendment (final whole-branch review).** §7.2 layer 1 and the stratification
+> paragraph below contradicted each other for levels-marked questions, and the
+> build resolved it the dangerous way: it rendered one tick box per available
+> mark for a History 16-marker and a J277 8-marker, asked the model to supply
+> per-mark wording that **does not exist** for such questions, and computed a
+> score from the ticks. That is precisely what the paragraph below forbids.
+
+**The mark-point tick list is for short and calculation questions only.** Those
+have a real, enumerable mark scheme: four marks, four specific points.
+
+**For `extended_levels` questions there is no such list** — there are level
+descriptors (L1 1–4, L2 5–8, …). So:
+
+- Ask the model for the **level descriptors**, never per-mark points.
+- Render a **single-choice level picker**. A level is a judgement against
+  published criteria, not a typed score, so the no-typed-score rule survives.
+- The model's reading is a **disagreement flag only**, never a verdict.
+- Every levels answer is eligible for teacher escalation, which is where its
+  real check lives.
+
+Never multiply `marksAvailable` into checkboxes for a levels answer.
+
 **Stratify by question type.** Short factual questions self-mark reliably.
 Self-marking collapses on **levels-marked extended responses** (History
 16-markers, science 6-markers, the J277 8-marker) — exactly where the 8→9
@@ -157,6 +181,26 @@ coverage advances from ordinary practice without her tagging anything by hand.
 | `decayed` statement | Retrieve from memory, no notes | `closed_untimed` attempt |
 | Error cluster | Drill N past questions of that type | `timed` attempts + diagnosis |
 | Scheduled paper | Full paper on paper, under time | `closed_timed` attempts |
+
+### 7.3a The Today queue must be able to record its own actions
+
+> **Amendment (final whole-branch review).** §7.3's table says each queue item
+> *writes* an attempt, but nothing in this spec said the Today screen needs a
+> control to do it, and the build shipped a read-only screen. The consequence:
+> three of the four actions could not be recorded at all, so nothing she did
+> changed any scheduler input, and the queue served **the same four statements
+> every day indefinitely**. The only way to advance a statement was to upload a
+> past paper with its mark scheme — 642 times.
+
+Each Today card carries a record control posting to `POST /api/attempts`:
+"Tested myself — got it right" / "got it wrong", writing a `closed_untimed`
+attempt (a `timed` one for a drill). Self-tests are not tied to a real paper,
+so `recordAttempt` needs either a nullable `paper_id` or one synthetic
+self-test paper per subject.
+
+**Break score ties with a rotation** (topic order, or a per-day seeded
+shuffle). A queue that is byte-identical two days running reads as broken even
+when the scoring is correct.
 
 ### 7.4 Data model (D1)
 
