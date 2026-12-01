@@ -1,8 +1,7 @@
 # Deploying the revision tool
 
-A person follows this top to bottom. Nothing here has been run: the session that built the app had no
-Cloudflare account, domain, Access identity provider or Anthropic key, so every "verify" line below is an
-instruction, not a result. Work in `app/`.
+A person follows this top to bottom. Steps 2, 3 and 5 have now been run against the owner's real account
+(see step 3); the rest are still instructions, not results. Work in `app/`.
 
 > **Read this first: two things are UNVERIFIED.**
 > 1. **Access has never been tested in front of this app**, and it is the *only* authentication. No route
@@ -10,6 +9,26 @@ instruction, not a result. Work in `app/`.
 > 2. **The cost of marking a paper has never been measured.** The design's estimate of 20-30p per paper is
 >    arithmetic from token prices, not a measurement, and it was a load-bearing argument for choosing the
 >    Claude API over Workers AI. Section "Measuring the cost" below says how to replace it with a real figure.
+
+## Do NOT connect this repo to Workers Builds (CI) yet
+
+This was tried on 2026-12-01 from the dashboard and **deliberately removed**. A Worker named `gcse-prep`
+(repo-named, not `gcse-revision-tool`) was created from a dash template with an auto-build trigger on `main`,
+and its build failed on an invalid build token. It was deleted, template Worker and all.
+
+Three reasons it must not come back before step 6 is done:
+
+1. **Auto-build on `main` means every push attempts a deploy.** This app has no authentication of its own,
+   so a deploy before Access exists is a deploy of an open app. The ordering in step 6 is the whole defence,
+   and CI on a branch cannot honour it. Today only `workers_dev: false` stood between a push and exposure.
+2. **The dashboard binds CI to a Worker named after the repo** (`gcse-prep`), but `wrangler.jsonc` deploys
+   `gcse-revision-tool`. A successful build would create a *second* Worker and leave the CI-bound one a
+   placeholder forever.
+3. The dashboard defaults are wrong for this layout anyway: `root_directory` `/` (the config is in `app/`)
+   and an empty build command (no `npm ci`).
+
+If you want CI after Access is verified: set `root_directory` to `/app`, `build_command` to `npm ci`, leave
+`auto_build_enabled` **off**, and turn it on only once the step-6 not-logged-in probe passes.
 
 ## What gets created
 
