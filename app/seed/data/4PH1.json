@@ -1,0 +1,1367 @@
+[
+  {
+    "subject": "4PH1",
+    "code": "1.1",
+    "text": "use the following units: kilogram (kg), metre (m), metre/second (m/s), metre/second2 (m/s2), newton (N), second (s) and newton/kilogram (N/kg)",
+    "topicPath": "1 Forces and motion > Units",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "1.2P",
+    "text": "use the following units: newton metre (Nm), kilogram metre/second (kg m/s)",
+    "topicPath": "1 Forces and motion > Units",
+    "assessedOnPaper1": false
+  },
+  {
+    "subject": "4PH1",
+    "code": "1.3",
+    "text": "plot and explain distance−time graphs",
+    "topicPath": "1 Forces and motion > Movement and position",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "1.4",
+    "text": "know and use the relationship between average speed, distance moved and time taken:",
+    "topicPath": "1 Forces and motion > Movement and position",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "1.5",
+    "text": "practical: investigate the motion of everyday objects such as toy cars or tennis balls",
+    "topicPath": "1 Forces and motion > Movement and position",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "1.6",
+    "text": "know and use the relationship between acceleration, change in velocity and time taken:",
+    "topicPath": "1 Forces and motion > Movement and position",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "1.7",
+    "text": "plot and explain velocity−time graphs",
+    "topicPath": "1 Forces and motion > Movement and position",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "1.8",
+    "text": "determine acceleration from the gradient of a velocity−time graph",
+    "topicPath": "1 Forces and motion > Movement and position",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "1.9",
+    "text": "determine the distance travelled from the area between a velocity−time graph and the time axis",
+    "topicPath": "1 Forces and motion > Movement and position",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "1.10",
+    "text": "use the relationship between final speed, initial speed, acceleration and distance moved: (final speed)2 = (initial speed)2 + (2 × acceleration × distance moved) v2 = u2 + (2 × a × s)",
+    "topicPath": "1 Forces and motion > Movement and position",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "1.11",
+    "text": "describe the effects of forces between bodies such as changes in speed, shape or direction",
+    "topicPath": "1 Forces and motion > Forces, movement, shape and momentum",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "1.12",
+    "text": "identify different types of force such as gravitational or electrostatic",
+    "topicPath": "1 Forces and motion > Forces, movement, shape and momentum",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "1.13",
+    "text": "understand how vector quantities differ from scalar quantities",
+    "topicPath": "1 Forces and motion > Forces, movement, shape and momentum",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "1.14",
+    "text": "understand that force is a vector quantity",
+    "topicPath": "1 Forces and motion > Forces, movement, shape and momentum",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "1.15",
+    "text": "calculate the resultant force of forces that act along a line",
+    "topicPath": "1 Forces and motion > Forces, movement, shape and momentum",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "1.16",
+    "text": "know that friction is a force that opposes motion",
+    "topicPath": "1 Forces and motion > Forces, movement, shape and momentum",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "1.17",
+    "text": "know and use the relationship between unbalanced force, mass and acceleration: force = mass × acceleration F=m×a",
+    "topicPath": "1 Forces and motion > Forces, movement, shape and momentum",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "1.18",
+    "text": "know and use the relationship between weight, mass and gravitational field strength: weight = mass × gravitational field strength W=m×g",
+    "topicPath": "1 Forces and motion > Forces, movement, shape and momentum",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "1.19",
+    "text": "know that the stopping distance of a vehicle is made up of the sum of the thinking distance and the braking distance",
+    "topicPath": "1 Forces and motion > Forces, movement, shape and momentum",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "1.20",
+    "text": "describe the factors affecting vehicle stopping distance, including speed, mass, road condition and reaction time",
+    "topicPath": "1 Forces and motion > Forces, movement, shape and momentum",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "1.21",
+    "text": "describe the forces acting on falling objects (and explain why falling objects reach a terminal velocity)",
+    "topicPath": "1 Forces and motion > Forces, movement, shape and momentum",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "1.22",
+    "text": "practical: investigate how extension varies with applied force for helical springs, metal wires and rubber bands",
+    "topicPath": "1 Forces and motion > Forces, movement, shape and momentum",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "1.23",
+    "text": "know that the initial linear region of a force-extension graph is associated with Hooke’s law",
+    "topicPath": "1 Forces and motion > Forces, movement, shape and momentum",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "1.24",
+    "text": "describe elastic behaviour as the ability of a material to recover its original shape after the forces causing deformation have been removed",
+    "topicPath": "1 Forces and motion > Forces, movement, shape and momentum",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "1.25P",
+    "text": "know and use the relationship between momentum, mass and velocity: momentum = mass × velocity p=m×v",
+    "topicPath": "1 Forces and motion > Forces, movement, shape and momentum",
+    "assessedOnPaper1": false
+  },
+  {
+    "subject": "4PH1",
+    "code": "1.26P",
+    "text": "use the idea of momentum to explain safety features",
+    "topicPath": "1 Forces and motion > Forces, movement, shape and momentum",
+    "assessedOnPaper1": false
+  },
+  {
+    "subject": "4PH1",
+    "code": "1.27P",
+    "text": "use the conservation of momentum to calculate the mass, velocity or momentum of objects",
+    "topicPath": "1 Forces and motion > Forces, movement, shape and momentum",
+    "assessedOnPaper1": false
+  },
+  {
+    "subject": "4PH1",
+    "code": "1.28P",
+    "text": "use the relationship between force, change in momentum and time taken:",
+    "topicPath": "1 Forces and motion > Forces, movement, shape and momentum",
+    "assessedOnPaper1": false
+  },
+  {
+    "subject": "4PH1",
+    "code": "1.29P",
+    "text": "demonstrate an understanding of Newton’s third law",
+    "topicPath": "1 Forces and motion > Forces, movement, shape and momentum",
+    "assessedOnPaper1": false
+  },
+  {
+    "subject": "4PH1",
+    "code": "1.30P",
+    "text": "know and use the relationship between the moment of a force and its perpendicular distance from the pivot: moment = force × perpendicular distance from the pivot",
+    "topicPath": "1 Forces and motion > Forces, movement, shape and momentum",
+    "assessedOnPaper1": false
+  },
+  {
+    "subject": "4PH1",
+    "code": "1.31P",
+    "text": "know that the weight of a body acts through its centre of gravity",
+    "topicPath": "1 Forces and motion > Forces, movement, shape and momentum",
+    "assessedOnPaper1": false
+  },
+  {
+    "subject": "4PH1",
+    "code": "1.32P",
+    "text": "use the principle of moments for a simple system of parallel forces acting in one plane",
+    "topicPath": "1 Forces and motion > Forces, movement, shape and momentum",
+    "assessedOnPaper1": false
+  },
+  {
+    "subject": "4PH1",
+    "code": "1.33P",
+    "text": "understand how the upward forces on a light beam, supported at its ends, vary with the position of a heavy object placed on the beam",
+    "topicPath": "1 Forces and motion > Forces, movement, shape and momentum",
+    "assessedOnPaper1": false
+  },
+  {
+    "subject": "4PH1",
+    "code": "2.1",
+    "text": "use the following units: ampere (A), coulomb (C), joule (J), ohm (Ω), second (s), volt (V) and watt (W)",
+    "topicPath": "2 Electricity > Units",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "2.2",
+    "text": "understand how the use of insulation, double insulation, earthing, fuses and circuit breakers protects the device or user in a range of domestic appliances",
+    "topicPath": "2 Electricity > Mains electricity",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "2.3",
+    "text": "understand why a current in a resistor results in the electrical transfer of energy and an increase in temperature, and how this can be used in a variety of domestic contexts",
+    "topicPath": "2 Electricity > Mains electricity",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "2.4",
+    "text": "know and use the relationship between power, current and voltage: power = current × voltage P=I×V and apply the relationship to the selection of appropriate fuses",
+    "topicPath": "2 Electricity > Mains electricity",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "2.5",
+    "text": "use the relationship between energy transferred, current, voltage and time: energy transferred = current × voltage × time E=I×Vxt",
+    "topicPath": "2 Electricity > Mains electricity",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "2.6",
+    "text": "know the difference between mains electricity being alternating current (a.c.) and direct current (d.c.) being supplied by a cell or battery",
+    "topicPath": "2 Electricity > Mains electricity",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "2.7",
+    "text": "explain why a series or parallel circuit is more appropriate for particular applications, including domestic lighting",
+    "topicPath": "2 Electricity > Energy and voltage in circuits",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "2.8",
+    "text": "understand how the current in a series circuit depends on the applied voltage and the number and nature of other components",
+    "topicPath": "2 Electricity > Energy and voltage in circuits",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "2.9",
+    "text": "describe how current varies with voltage in wires, resistors, metal filament lamps and diodes, and how to investigate this experimentally",
+    "topicPath": "2 Electricity > Energy and voltage in circuits",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "2.10",
+    "text": "describe the qualitative effect of changing resistance on the current in a circuit",
+    "topicPath": "2 Electricity > Energy and voltage in circuits",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "2.11",
+    "text": "describe the qualitative variation of resistance of light-dependent resistors (LDRs) with illumination and thermistors with temperature",
+    "topicPath": "2 Electricity > Energy and voltage in circuits",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "2.12",
+    "text": "know that lamps and LEDs can be used to indicate the presence of a current in a circuit",
+    "topicPath": "2 Electricity > Energy and voltage in circuits",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "2.13",
+    "text": "know and use the relationship between voltage, current and resistance: voltage = current × resistance V=I×R",
+    "topicPath": "2 Electricity > Energy and voltage in circuits",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "2.14",
+    "text": "know that current is the rate of flow of charge",
+    "topicPath": "2 Electricity > Energy and voltage in circuits",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "2.15",
+    "text": "know and use the relationship between charge, current and time: charge = current × time Q=I×t",
+    "topicPath": "2 Electricity > Energy and voltage in circuits",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "2.16",
+    "text": "know that electric current in solid metallic conductors is a flow of negatively charged electrons",
+    "topicPath": "2 Electricity > Energy and voltage in circuits",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "2.17",
+    "text": "understand why current is conserved at a junction in a circuit",
+    "topicPath": "2 Electricity > Energy and voltage in circuits",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "2.18",
+    "text": "know that the voltage across two components connected in parallel is the same",
+    "topicPath": "2 Electricity > Energy and voltage in circuits",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "2.19",
+    "text": "calculate the currents, voltages and resistances of two resistive components connected in a series circuit",
+    "topicPath": "2 Electricity > Energy and voltage in circuits",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "2.20",
+    "text": "know that: •   voltage is the energy transferred per unit charge passed •   the volt is a joule per coulomb",
+    "topicPath": "2 Electricity > Energy and voltage in circuits",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "2.21",
+    "text": "know and use the relationship between energy transferred, charge and voltage: energy transferred = charge × voltage E=Q×V",
+    "topicPath": "2 Electricity > Energy and voltage in circuits",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "2.22P",
+    "text": "identify common materials that are electrical conductors or insulators, including metals and plastics",
+    "topicPath": "2 Electricity > Electric charge",
+    "assessedOnPaper1": false
+  },
+  {
+    "subject": "4PH1",
+    "code": "2.23P",
+    "text": "practical: investigate how insulating materials can be charged by friction",
+    "topicPath": "2 Electricity > Electric charge",
+    "assessedOnPaper1": false
+  },
+  {
+    "subject": "4PH1",
+    "code": "2.24P",
+    "text": "explain how positive and negative electrostatic charges are produced on materials by the loss and gain of electrons",
+    "topicPath": "2 Electricity > Electric charge",
+    "assessedOnPaper1": false
+  },
+  {
+    "subject": "4PH1",
+    "code": "2.25P",
+    "text": "know that there are forces of attraction between unlike charges and forces of repulsion between like charges",
+    "topicPath": "2 Electricity > Electric charge",
+    "assessedOnPaper1": false
+  },
+  {
+    "subject": "4PH1",
+    "code": "2.26P",
+    "text": "explain electrostatic phenomena in terms of the movement of electrons",
+    "topicPath": "2 Electricity > Electric charge",
+    "assessedOnPaper1": false
+  },
+  {
+    "subject": "4PH1",
+    "code": "2.27P",
+    "text": "explain the potential dangers of electrostatic charges, e.g. when fuelling aircraft and tankers",
+    "topicPath": "2 Electricity > Electric charge",
+    "assessedOnPaper1": false
+  },
+  {
+    "subject": "4PH1",
+    "code": "2.28P",
+    "text": "explain some uses of electrostatic charges, e.g. in photocopiers and inkjet printers",
+    "topicPath": "2 Electricity > Electric charge",
+    "assessedOnPaper1": false
+  },
+  {
+    "subject": "4PH1",
+    "code": "3.1",
+    "text": "use the following units: degree (°), hertz (Hz), metre (m), metre/second (m/s) and second (s)",
+    "topicPath": "3 Waves > Units",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "3.2",
+    "text": "explain the difference between longitudinal and transverse waves",
+    "topicPath": "3 Waves > Properties of waves",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "3.3",
+    "text": "know the definitions of amplitude, wavefront, frequency, wavelength and period of a wave",
+    "topicPath": "3 Waves > Properties of waves",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "3.4",
+    "text": "know that waves transfer energy and information without transferring matter",
+    "topicPath": "3 Waves > Properties of waves",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "3.5",
+    "text": "know and use the relationship between the speed, frequency and wavelength of a wave: wave speed = frequency × wavelength v=f×λ",
+    "topicPath": "3 Waves > Properties of waves",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "3.6",
+    "text": "use the relationship between frequency and time period: 1 frequency = time period",
+    "topicPath": "3 Waves > Properties of waves",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "3.7",
+    "text": "use the above relationships in different contexts, including sound waves and electromagnetic waves",
+    "topicPath": "3 Waves > Properties of waves",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "3.8",
+    "text": "explain why there is a change in the observed frequency and wavelength of a wave when its source is moving relative to an observer and that this is known as the Doppler effect",
+    "topicPath": "3 Waves > Properties of waves",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "3.9",
+    "text": "explain that all waves can be reflected and refracted",
+    "topicPath": "3 Waves > Properties of waves",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "3.10",
+    "text": "know that light is part of a continuous electromagnetic spectrum that includes radio, microwave, infrared, visible, ultraviolet, x-ray and gamma ray radiations, and that all these waves travel at the same speed in free space",
+    "topicPath": "3 Waves > The electromagnetic spectrum",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "3.11",
+    "text": "know the order of the electromagnetic spectrum in terms of decreasing wavelength and increasing frequency, including the colours of the visible spectrum",
+    "topicPath": "3 Waves > The electromagnetic spectrum",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "3.12",
+    "text": "explain some of the uses of electromagnetic radiations, including: •    radio waves: broadcasting and communications •    microwaves: cooking and satellite transmissions •    infrared: heaters and night vision equipment •    visible light: optical fibres and photography •    ultraviolet: fluorescent lamps •    x-rays: observing the internal structure of objects and materials, including for medical applications •    gamma rays: sterilising food and medical equipment",
+    "topicPath": "3 Waves > The electromagnetic spectrum",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "3.13",
+    "text": "explain the detrimental effects of excessive exposure of the human body to electromagnetic waves, including: •    microwaves: internal heating of body tissue •    infrared: skin burns •    ultraviolet: damage to surface cells and blindness •    gamma rays: cancer, mutation and describe simple protective measures against the risks",
+    "topicPath": "3 Waves > The electromagnetic spectrum",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "3.14",
+    "text": "know that light waves are transverse waves and that they can be reflected and refracted",
+    "topicPath": "3 Waves > Light and sound",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "3.15",
+    "text": "use the law of reflection (the angle of incidence equals the angle of reflection)",
+    "topicPath": "3 Waves > Light and sound",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "3.16",
+    "text": "draw ray diagrams to illustrate reflection and refraction",
+    "topicPath": "3 Waves > Light and sound",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "3.17",
+    "text": "practical: investigate the refraction of light, using rectangular blocks, semi-circular blocks and triangular prisms",
+    "topicPath": "3 Waves > Light and sound",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "3.18",
+    "text": "know and use the relationship between refractive index, angle of incidence and angle of refraction: sin i n= sin r",
+    "topicPath": "3 Waves > Light and sound",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "3.19",
+    "text": "practical: investigate the refractive index of glass, using a glass block",
+    "topicPath": "3 Waves > Light and sound",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "3.20",
+    "text": "describe the role of total internal reflection in transmitting information along optical fibres and in prisms",
+    "topicPath": "3 Waves > Light and sound",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "3.21",
+    "text": "explain the meaning of critical angle c",
+    "topicPath": "3 Waves > Light and sound",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "3.22",
+    "text": "know and use the relationship between critical angle and refractive index: 1 sin c = n",
+    "topicPath": "3 Waves > Light and sound",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "3.23",
+    "text": "know that sound waves are longitudinal waves that can be reflected and refracted",
+    "topicPath": "3 Waves > Light and sound",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "3.24P",
+    "text": "know that the frequency range for human hearing is 20–20 000 Hz",
+    "topicPath": "3 Waves > Light and sound",
+    "assessedOnPaper1": false
+  },
+  {
+    "subject": "4PH1",
+    "code": "3.25P",
+    "text": "practical: investigate the speed of sound in air",
+    "topicPath": "3 Waves > Light and sound",
+    "assessedOnPaper1": false
+  },
+  {
+    "subject": "4PH1",
+    "code": "3.26P",
+    "text": "understand how an oscilloscope and microphone can be used to display a sound wave",
+    "topicPath": "3 Waves > Light and sound",
+    "assessedOnPaper1": false
+  },
+  {
+    "subject": "4PH1",
+    "code": "3.27P",
+    "text": "practical: investigate the frequency of a sound wave using an oscilloscope",
+    "topicPath": "3 Waves > Light and sound",
+    "assessedOnPaper1": false
+  },
+  {
+    "subject": "4PH1",
+    "code": "3.28P",
+    "text": "understand how the pitch of a sound relates to the frequency of vibration of the source",
+    "topicPath": "3 Waves > Light and sound",
+    "assessedOnPaper1": false
+  },
+  {
+    "subject": "4PH1",
+    "code": "3.29P",
+    "text": "understand how the loudness of a sound relates to the amplitude of vibration of the source",
+    "topicPath": "3 Waves > Light and sound",
+    "assessedOnPaper1": false
+  },
+  {
+    "subject": "4PH1",
+    "code": "4.1",
+    "text": "use the following units: kilogram (kg), joule (J), metre (m), metre/second (m/s), metre/second2 (m/s2), newton (N), second (s) and watt (W)",
+    "topicPath": "4 Energy resources and energy transfers > Units",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "4.2",
+    "text": "describe energy transfers involving energy stores: •   energy stores: chemical, kinetic, gravitational, elastic, thermal, magnetic, electrostatic, nuclear •   energy transfers: mechanically, electrically, by heating, by radiation (light and sound)",
+    "topicPath": "4 Energy resources and energy transfers > Energy transfers",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "4.3",
+    "text": "use the principle of conservation of energy",
+    "topicPath": "4 Energy resources and energy transfers > Energy transfers",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "4.4",
+    "text": "know and use the relationship between efficiency, useful energy output and total energy output:",
+    "topicPath": "4 Energy resources and energy transfers > Energy transfers",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "4.5",
+    "text": "describe a variety of everyday and scientific devices and situations, explaining the transfer of the input energy in terms of the above relationship, including their representation by Sankey diagrams",
+    "topicPath": "4 Energy resources and energy transfers > Energy transfers",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "4.6",
+    "text": "describe how thermal energy transfer may take place by conduction, convection and radiation",
+    "topicPath": "4 Energy resources and energy transfers > Energy transfers",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "4.7",
+    "text": "explain the role of convection in everyday phenomena",
+    "topicPath": "4 Energy resources and energy transfers > Energy transfers",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "4.8",
+    "text": "explain how emission and absorption of radiation are related to surface and temperature",
+    "topicPath": "4 Energy resources and energy transfers > Energy transfers",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "4.9",
+    "text": "practical: investigate thermal energy transfer by conduction, convection and radiation",
+    "topicPath": "4 Energy resources and energy transfers > Energy transfers",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "4.10",
+    "text": "explain ways of reducing unwanted energy transfer, such as insulation",
+    "topicPath": "4 Energy resources and energy transfers > Energy transfers",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "4.11",
+    "text": "know and use the relationship between work done, force and distance moved in the direction of the force: work done = force × distance moved W=F×d",
+    "topicPath": "4 Energy resources and energy transfers > Work and power",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "4.12",
+    "text": "know that work done is equal to energy transferred",
+    "topicPath": "4 Energy resources and energy transfers > Work and power",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "4.13",
+    "text": "know and use the relationship between gravitational potential energy, mass, gravitational field strength and height: gravitational potential energy = mass × gravitational field strength × height GPE = m × g × h",
+    "topicPath": "4 Energy resources and energy transfers > Work and power",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "4.14",
+    "text": "know and use the relationship: kinetic energy = 12 × mass × speed2",
+    "topicPath": "4 Energy resources and energy transfers > Work and power",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "4.15",
+    "text": "understand how conservation of energy produces a link between gravitational potential energy, kinetic energy and work",
+    "topicPath": "4 Energy resources and energy transfers > Work and power",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "4.16",
+    "text": "describe power as the rate of transfer of energy or the rate of doing work",
+    "topicPath": "4 Energy resources and energy transfers > Work and power",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "4.17",
+    "text": "use the relationship between power, work done (energy transferred) and time taken:",
+    "topicPath": "4 Energy resources and energy transfers > Work and power",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "4.18P",
+    "text": "describe the energy transfers involved in generating electricity using: •   wind •   water •   geothermal resources •   solar heating systems •   solar cells •   fossil fuels •   nuclear power",
+    "topicPath": "4 Energy resources and energy transfers > Energy resources and electricity generation",
+    "assessedOnPaper1": false
+  },
+  {
+    "subject": "4PH1",
+    "code": "4.19P",
+    "text": "describe the advantages and disadvantages of methods of large-scale electricity production from various renewable and non-renewable resources",
+    "topicPath": "4 Energy resources and energy transfers > Energy resources and electricity generation",
+    "assessedOnPaper1": false
+  },
+  {
+    "subject": "4PH1",
+    "code": "5.1",
+    "text": "use the following units: degree Celsius (°C), Kelvin (K), joule (J), kilogram (kg), kilogram/metre3 (kg/m3), metre (m), metre2 (m2), metre3 (m3), metre/second (m/s), metre/second2 (m/s2), newton (N) and pascal (Pa)",
+    "topicPath": "5 Solids, liquids and gases > Units",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "5.2P",
+    "text": "use the following unit: joules/kilogram degree Celsius (J/kg °C)",
+    "topicPath": "5 Solids, liquids and gases > Units",
+    "assessedOnPaper1": false
+  },
+  {
+    "subject": "4PH1",
+    "code": "5.3",
+    "text": "know and use the relationship between density, mass and volume: mass density = volume m ρ= V",
+    "topicPath": "5 Solids, liquids and gases > Density and pressure",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "5.4",
+    "text": "practical: investigate density using direct measurements of mass and volume",
+    "topicPath": "5 Solids, liquids and gases > Density and pressure",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "5.5",
+    "text": "know and use the relationship between pressure, force and area: force pressure = area F p= A",
+    "topicPath": "5 Solids, liquids and gases > Density and pressure",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "5.6",
+    "text": "understand how the pressure at a point in a gas or liquid at rest acts equally in all directions",
+    "topicPath": "5 Solids, liquids and gases > Density and pressure",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "5.7",
+    "text": "know and use the relationship for pressure difference: pressure difference = height × density × gravitational field strength p=h×ρ×g",
+    "topicPath": "5 Solids, liquids and gases > Density and pressure",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "5.8P",
+    "text": "explain why heating a system will change the energy stored within the system and raise its temperature or produce changes of state",
+    "topicPath": "5 Solids, liquids and gases > Change of state",
+    "assessedOnPaper1": false
+  },
+  {
+    "subject": "4PH1",
+    "code": "5.9P",
+    "text": "describe the changes that occur when a solid melts to form a liquid, and when a liquid evaporates or boils to form a gas",
+    "topicPath": "5 Solids, liquids and gases > Change of state",
+    "assessedOnPaper1": false
+  },
+  {
+    "subject": "4PH1",
+    "code": "5.10P",
+    "text": "describe the arrangement and motion of particles in solids, liquids and gases",
+    "topicPath": "5 Solids, liquids and gases > Change of state",
+    "assessedOnPaper1": false
+  },
+  {
+    "subject": "4PH1",
+    "code": "5.11P",
+    "text": "practical: obtain a temperature–time graph to show the constant temperature during a change of state",
+    "topicPath": "5 Solids, liquids and gases > Change of state",
+    "assessedOnPaper1": false
+  },
+  {
+    "subject": "4PH1",
+    "code": "5.12P",
+    "text": "know that specific heat capacity is the energy required to change the temperature of an object by one degree Celsius per kilogram of mass (J/kg °C)",
+    "topicPath": "5 Solids, liquids and gases > Change of state",
+    "assessedOnPaper1": false
+  },
+  {
+    "subject": "4PH1",
+    "code": "5.13P",
+    "text": "use the equation: change in thermal energy = mass × specific heat capacity × change in temperature ΔQ = m × c × ΔT",
+    "topicPath": "5 Solids, liquids and gases > Change of state",
+    "assessedOnPaper1": false
+  },
+  {
+    "subject": "4PH1",
+    "code": "5.14P",
+    "text": "practical: investigate the specific heat capacity of materials including water and some solids",
+    "topicPath": "5 Solids, liquids and gases > Change of state",
+    "assessedOnPaper1": false
+  },
+  {
+    "subject": "4PH1",
+    "code": "5.15",
+    "text": "explain how molecules in a gas have random motion and that they exert a force, and hence a pressure, on the walls of a container",
+    "topicPath": "5 Solids, liquids and gases > Ideal gas molecules",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "5.16",
+    "text": "understand why there is an absolute zero of temperature, which is –273 °C",
+    "topicPath": "5 Solids, liquids and gases > Ideal gas molecules",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "5.17",
+    "text": "describe the Kelvin scale of temperature and be able to convert between the Kelvin and Celsius scales",
+    "topicPath": "5 Solids, liquids and gases > Ideal gas molecules",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "5.18",
+    "text": "understand why an increase in temperature results in an increase in the average speed of gas molecules",
+    "topicPath": "5 Solids, liquids and gases > Ideal gas molecules",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "5.19",
+    "text": "know that the Kelvin temperature of a gas is proportional to the average kinetic energy of its molecules",
+    "topicPath": "5 Solids, liquids and gases > Ideal gas molecules",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "5.20",
+    "text": "explain, for a fixed amount of gas, the qualitative relationship between: •   pressure and volume at constant temperature •   pressure and Kelvin temperature at constant volume",
+    "topicPath": "5 Solids, liquids and gases > Ideal gas molecules",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "5.21",
+    "text": "use the relationship between the pressure and Kelvin temperature of a fixed mass of gas at constant volume:",
+    "topicPath": "5 Solids, liquids and gases > Ideal gas molecules",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "5.22",
+    "text": "use the relationship between the pressure and volume of a fixed mass of gas at constant temperature:",
+    "topicPath": "5 Solids, liquids and gases > Ideal gas molecules",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "6.1",
+    "text": "use the following units: ampere (A), volt (V) and watt (W)",
+    "topicPath": "6 Magnetism and electromagnetism > Units",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "6.2",
+    "text": "know that magnets repel and attract other magnets and attract magnetic substances",
+    "topicPath": "6 Magnetism and electromagnetism > Magnetism",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "6.3",
+    "text": "describe the properties of magnetically hard and soft materials",
+    "topicPath": "6 Magnetism and electromagnetism > Magnetism",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "6.4",
+    "text": "understand the term 'magnetic field line'",
+    "topicPath": "6 Magnetism and electromagnetism > Magnetism",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "6.5",
+    "text": "know that magnetism is induced in some materials when they are placed in a magnetic field",
+    "topicPath": "6 Magnetism and electromagnetism > Magnetism",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "6.6",
+    "text": "practical: investigate the magnetic field pattern for a permanent bar magnet and between two bar magnets",
+    "topicPath": "6 Magnetism and electromagnetism > Magnetism",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "6.7",
+    "text": "describe how to use two permanent magnets to produce a uniform magnetic field pattern",
+    "topicPath": "6 Magnetism and electromagnetism > Magnetism",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "6.8",
+    "text": "know that an electric current in a conductor produces a magnetic field around it",
+    "topicPath": "6 Magnetism and electromagnetism > Electromagnetism",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "6.9P",
+    "text": "describe the construction of electromagnets",
+    "topicPath": "6 Magnetism and electromagnetism > Electromagnetism",
+    "assessedOnPaper1": false
+  },
+  {
+    "subject": "4PH1",
+    "code": "6.10P",
+    "text": "draw magnetic field patterns for a straight wire, a flat circular coil and a solenoid when each is carrying a current",
+    "topicPath": "6 Magnetism and electromagnetism > Electromagnetism",
+    "assessedOnPaper1": false
+  },
+  {
+    "subject": "4PH1",
+    "code": "6.11P",
+    "text": "know that there is a force on a charged particle when it moves in a magnetic field as long as its motion is not parallel to the field",
+    "topicPath": "6 Magnetism and electromagnetism > Electromagnetism",
+    "assessedOnPaper1": false
+  },
+  {
+    "subject": "4PH1",
+    "code": "6.12",
+    "text": "understand why a force is exerted on a current-carrying wire in a magnetic field and how this effect is applied in simple d.c. electric motors and loudspeakers",
+    "topicPath": "6 Magnetism and electromagnetism > Electromagnetism",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "6.13",
+    "text": "use the left-hand rule to predict the direction of the resulting force when a wire carries a current perpendicular to a magnetic field",
+    "topicPath": "6 Magnetism and electromagnetism > Electromagnetism",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "6.14",
+    "text": "describe how the force on a current-carrying conductor in a magnetic field changes with the magnitude and direction of the field and current",
+    "topicPath": "6 Magnetism and electromagnetism > Electromagnetism",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "6.15",
+    "text": "know that a voltage is induced in a conductor or a coil when it moves through a magnetic field or when a magnetic field changes through it and describe the factors that affect the size of the induced voltage",
+    "topicPath": "6 Magnetism and electromagnetism > Electromagnetic induction",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "6.16",
+    "text": "describe the generation of electricity by the rotation of a magnet within a coil of wire and of a coil of wire within a magnetic field, and describe the factors that affect the size of the induced voltage",
+    "topicPath": "6 Magnetism and electromagnetism > Electromagnetic induction",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "6.17P",
+    "text": "describe the structure of a transformer and understand that a transformer changes the size of an alternating voltage by having different numbers of turns on the input and output sides",
+    "topicPath": "6 Magnetism and electromagnetism > Electromagnetic induction",
+    "assessedOnPaper1": false
+  },
+  {
+    "subject": "4PH1",
+    "code": "6.18P",
+    "text": "explain the use of step-up and step-down transformers in the large-scale generation and transmission of electrical energy",
+    "topicPath": "6 Magnetism and electromagnetism > Electromagnetic induction",
+    "assessedOnPaper1": false
+  },
+  {
+    "subject": "4PH1",
+    "code": "6.19P",
+    "text": "know and use the relationship between input (primary) and output (secondary) voltages and the turns ratio for a transformer:",
+    "topicPath": "6 Magnetism and electromagnetism > Electromagnetic induction",
+    "assessedOnPaper1": false
+  },
+  {
+    "subject": "4PH1",
+    "code": "6.20P",
+    "text": "know and use the relationship: input power = output power",
+    "topicPath": "6 Magnetism and electromagnetism > Electromagnetic induction",
+    "assessedOnPaper1": false
+  },
+  {
+    "subject": "4PH1",
+    "code": "7.1",
+    "text": "use the following units: becquerel (Bq), centimetre (cm), hour (h), minute (min) and second (s)",
+    "topicPath": "7 Radioactivity and particles > Units",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "7.2",
+    "text": "describe the structure of an atom in terms of protons, neutrons and electrons and use 14 symbols such as 6 C to describe particular nuclei",
+    "topicPath": "7 Radioactivity and particles > Radioactivity",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "7.3",
+    "text": "know the terms atomic (proton) number, mass (nucleon) number and isotope",
+    "topicPath": "7 Radioactivity and particles > Radioactivity",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "7.4",
+    "text": "know that alpha (α) particles, beta (β−) particles, and gamma (γ) rays are ionising radiations emitted from unstable nuclei in a random process",
+    "topicPath": "7 Radioactivity and particles > Radioactivity",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "7.5",
+    "text": "describe the nature of alpha (α) particles, beta (β−) particles and gamma (γ) rays, and recall that they may be distinguished in terms of penetrating power and ability to ionise",
+    "topicPath": "7 Radioactivity and particles > Radioactivity",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "7.6",
+    "text": "practical: investigate the penetration powers of different types of radiation using either radioactive sources or simulations",
+    "topicPath": "7 Radioactivity and particles > Radioactivity",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "7.7",
+    "text": "describe the effects on the atomic and mass numbers of a nucleus of the emission of each of the four main types of radiation (alpha, beta, gamma and neutron radiation)",
+    "topicPath": "7 Radioactivity and particles > Radioactivity",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "7.8",
+    "text": "understand how to balance nuclear equations in terms of mass and charge",
+    "topicPath": "7 Radioactivity and particles > Radioactivity",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "7.9",
+    "text": "know that photographic film or a Geiger−Müller detector can detect ionising radiations",
+    "topicPath": "7 Radioactivity and particles > Radioactivity",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "7.10",
+    "text": "explain the sources of background (ionising) radiation from Earth and space",
+    "topicPath": "7 Radioactivity and particles > Radioactivity",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "7.11",
+    "text": "know that the activity of a radioactive source decreases over a period of time and is measured in becquerels",
+    "topicPath": "7 Radioactivity and particles > Radioactivity",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "7.12",
+    "text": "know the definition of the term 'half-life' and understand that it is different for different radioactive isotopes",
+    "topicPath": "7 Radioactivity and particles > Radioactivity",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "7.13",
+    "text": "use the concept of the half-life to carry out simple calculations on activity, including graphical methods",
+    "topicPath": "7 Radioactivity and particles > Radioactivity",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "7.14",
+    "text": "describe uses of radioactivity in industry and medicine",
+    "topicPath": "7 Radioactivity and particles > Radioactivity",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "7.15",
+    "text": "describe the difference between contamination and irradiation",
+    "topicPath": "7 Radioactivity and particles > Radioactivity",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "7.16",
+    "text": "describe the dangers of ionising radiations, including: •   that radiation can cause mutations in living organisms •   that radiation can damage cells and tissue •   the problems arising from the disposal of radioactive waste and how the associated risks can be reduced",
+    "topicPath": "7 Radioactivity and particles > Radioactivity",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "7.17",
+    "text": "know that nuclear reactions, including fission, fusion and radioactive decay, can be a source of energy",
+    "topicPath": "7 Radioactivity and particles > Fission and fusion",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "7.18",
+    "text": "understand how a nucleus of U-235 can be split (the process of fission) by collision with a neutron and that this process releases energy as kinetic energy of the fission products",
+    "topicPath": "7 Radioactivity and particles > Fission and fusion",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "7.19",
+    "text": "know that the fission of U-235 produces two radioactive daughter nuclei and a small number of neutrons",
+    "topicPath": "7 Radioactivity and particles > Fission and fusion",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "7.20",
+    "text": "describe how a chain reaction can be set up if the neutrons produced by one fission strike other U-235 nuclei",
+    "topicPath": "7 Radioactivity and particles > Fission and fusion",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "7.21",
+    "text": "describe the role played by the control rods and moderator in the fission process",
+    "topicPath": "7 Radioactivity and particles > Fission and fusion",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "7.22",
+    "text": "understand the role of shielding around a nuclear reactor",
+    "topicPath": "7 Radioactivity and particles > Fission and fusion",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "7.23",
+    "text": "explain the difference between nuclear fusion and nuclear fission",
+    "topicPath": "7 Radioactivity and particles > Fission and fusion",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "7.24",
+    "text": "describe nuclear fusion as the creation of larger nuclei resulting in a loss of mass from smaller nuclei, accompanied by a release of energy",
+    "topicPath": "7 Radioactivity and particles > Fission and fusion",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "7.25",
+    "text": "know that fusion is the energy source for stars",
+    "topicPath": "7 Radioactivity and particles > Fission and fusion",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "7.26",
+    "text": "explain why nuclear fusion does not happen at low temperatures and pressures, due to electrostatic repulsion of protons",
+    "topicPath": "7 Radioactivity and particles > Fission and fusion",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "8.1",
+    "text": "use the following units: kilogram (kg), metre (m), metre/second (m/s), metre/second2 (m/s2), newton (N), second (s), newton/kilogram (N/kg)",
+    "topicPath": "8 Astrophysics > Units",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "8.2",
+    "text": "know that: •    the universe is a large collection of billions of galaxies •    a galaxy is a large collection of billions of stars •    our solar system is in the Milky Way galaxy",
+    "topicPath": "8 Astrophysics > Motion in the universe",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "8.3",
+    "text": "understand why gravitational field strength, g, varies and know that it is different on other planets and the Moon from that on the Earth",
+    "topicPath": "8 Astrophysics > Motion in the universe",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "8.4",
+    "text": "explain that gravitational force: •    causes moons to orbit planets •    causes the planets to orbit the Sun •    causes artificial satellites to orbit the Earth •    causes comets to orbit the Sun",
+    "topicPath": "8 Astrophysics > Motion in the universe",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "8.5",
+    "text": "describe the differences in the orbits of comets, moons and planets",
+    "topicPath": "8 Astrophysics > Motion in the universe",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "8.6",
+    "text": "use the relationship between orbital speed, orbital radius and time period:",
+    "topicPath": "8 Astrophysics > Motion in the universe",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "8.7",
+    "text": "understand how stars can be classified according to their colour",
+    "topicPath": "8 Astrophysics > Stellar evolution",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "8.8",
+    "text": "know that a star’s colour is related to its surface temperature",
+    "topicPath": "8 Astrophysics > Stellar evolution",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "8.9",
+    "text": "describe the evolution of stars of similar mass to the Sun through the following stages: •   nebula •   star (main sequence) •   red giant •   white dwarf",
+    "topicPath": "8 Astrophysics > Stellar evolution",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "8.10",
+    "text": "describe the evolution of stars with a mass larger than the Sun",
+    "topicPath": "8 Astrophysics > Stellar evolution",
+    "assessedOnPaper1": true
+  },
+  {
+    "subject": "4PH1",
+    "code": "8.11P",
+    "text": "understand how the brightness of a star at a standard distance can be represented using absolute magnitude",
+    "topicPath": "8 Astrophysics > Stellar evolution",
+    "assessedOnPaper1": false
+  },
+  {
+    "subject": "4PH1",
+    "code": "8.12P",
+    "text": "draw the main components of the Hertzsprung–Russell diagram (HR diagram)",
+    "topicPath": "8 Astrophysics > Stellar evolution",
+    "assessedOnPaper1": false
+  },
+  {
+    "subject": "4PH1",
+    "code": "8.13P",
+    "text": "describe the past evolution of the universe and the main arguments in favour of the Big Bang theory",
+    "topicPath": "8 Astrophysics > Cosmology",
+    "assessedOnPaper1": false
+  },
+  {
+    "subject": "4PH1",
+    "code": "8.14P",
+    "text": "describe evidence that supports the Big Bang theory (red-shift and cosmic microwave background - CMB - radiation)",
+    "topicPath": "8 Astrophysics > Cosmology",
+    "assessedOnPaper1": false
+  },
+  {
+    "subject": "4PH1",
+    "code": "8.15P",
+    "text": "describe that if a wave source is moving relative to an observer, there will be a change in the observed frequency and wavelength",
+    "topicPath": "8 Astrophysics > Cosmology",
+    "assessedOnPaper1": false
+  },
+  {
+    "subject": "4PH1",
+    "code": "8.16P",
+    "text": "use the equation relating to change in wavelength, reference wavelength, velocity of a galaxy and the speed of light:",
+    "topicPath": "8 Astrophysics > Cosmology",
+    "assessedOnPaper1": false
+  },
+  {
+    "subject": "4PH1",
+    "code": "8.17P",
+    "text": "describe the red-shift in light received from galaxies at different distances away from the Earth",
+    "topicPath": "8 Astrophysics > Cosmology",
+    "assessedOnPaper1": false
+  },
+  {
+    "subject": "4PH1",
+    "code": "8.18P",
+    "text": "explain why the red-shift of galaxies provides evidence for the expansion of the universe",
+    "topicPath": "8 Astrophysics > Cosmology",
+    "assessedOnPaper1": false
+  }
+]

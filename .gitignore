@@ -1,3 +1,6 @@
 .DS_Store
 *.tmp
 scratch/
+
+# SDD scratch workspace (ledger, briefs, review packages)
+.superpowers/

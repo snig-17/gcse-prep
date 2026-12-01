@@ -141,7 +141,7 @@ git commit -m "spike: prove GoodNotes to R2 transport, record outcome"
 - Consumes: Task 1's `spec_statement` table.
 - Produces: `extractScienceStatements(pdfPath: string, subject: string): SpecStatement[]` where `SpecStatement = { subject, code, text, topicPath, assessedOnPaper1 }`.
 
-The review verified: `pdftotext -layout` plus `/^\s*[0-9]+\.[0-9]+[A-Z]?\s/` yields exactly 176 / 182 / 195, and the `B`/`C`/`P` suffix marks Paper-2-only content (42 / 52 / 46).
+The review verified: `pdftotext -layout` plus `/^\s*[0-9]+\.[0-9]+[A-Z]?\s/` yields exactly 176 / 182 / 195, and the `B`/`C`/`P` suffix marks Paper-2-only content (42 / 52 / 48).
 
 - [ ] **Step 1: Write the failing test**
 
@@ -154,7 +154,7 @@ it("extracts the verified statement counts", () => {
 
 it("flags suffixed statements as Paper-2-only", () => {
   const phys = extractScienceStatements("specs/edexcel-igcse-physics-4PH1-spec.pdf", "4PH1");
-  expect(phys.filter(s => !s.assessedOnPaper1)).toHaveLength(46);
+  expect(phys.filter(s => !s.assessedOnPaper1)).toHaveLength(48);
   expect(phys.find(s => s.code === "1.30P")!.assessedOnPaper1).toBe(false);
 });
 ```
@@ -477,7 +477,7 @@ it("reports cache read tokens so a silent cache miss is visible", async () => {
 
 - [ ] **Step 3: Implement the three modules**
 
-`schema.ts` holds the structured-output JSON schema for `DiagnosisResult`. `prompt.ts` builds system blocks in stable-first order — taxonomy, then the subject's statement list, then the mark scheme, with `cache_control: {type: "ephemeral"}` on the last stable block — and puts the script images in `messages`. `claude.ts` calls `client.messages.create` via `@anthropic-ai/sdk`, validates every returned statement code against the spine, and throws on an unknown one.
+`schema.ts` holds the structured-output JSON schema for `DiagnosisResult`. `prompt.ts` builds system blocks in stable-first order — taxonomy, then the subject's statement list, then the mark scheme, with `cache_control: {type: "ephemeral"}` on **the taxonomy block and the statement-list block** — not on the mark scheme, which is stable only within one paper and, since we make one request per paper, would be written at the cache-write premium and never read — and puts the script images in `messages`. `claude.ts` calls `client.beta.messages.stream(...).finalMessage()` via `@anthropic-ai/sdk` (streaming, not `messages.create`: one paper's diagnosis plus adaptive thinking runs well past the non-streaming timeout), validates every returned statement code against the spine, and throws on an unknown one. It also enforces design 7.2a: a levels-marked question returns level descriptors and its per-mark points are dropped, and the reverse for every other type.
 
 - [ ] **Step 4: Run to verify they pass.**
 
@@ -699,3 +699,23 @@ Compare the measured per-paper cost against the design's 20–30p estimate and w
 git add app/public app/test/e2e.test.ts docs/superpowers/specs/2026-11-30-revision-tool-design.md
 git commit -m "feat: three-screen UI, deploy behind Access, record measured cost"
 ```
+
+---
+
+## Deferred items that are PRECONDITIONS on any further subject spine
+
+Two items were deferred in the first build (ledger: `.superpowers/sdd/2026-11-30-revision-tool/progress.md`,
+Task 3 minors) and stay deferred — but neither may stay deferred past the task that seeds a **History (1HI0)** or
+**English Literature (0992)** statement spine. They are preconditions on that task, not loose ends:
+
+1. **Real History and Cambridge paper codes.** `1HI0/1`, `/2`, `/3` are placeholders; the real codes are
+   option-dependent (`/10`–`/13`, `/2A`–`/2W`, `/30`–`/33`), and Cambridge `0992` is seeded as three papers
+   (22/32/42) although a candidate sits either 22 or 32+42. Decay intensity, the plan end and paper proximity are
+   all derived from a statement's *assessing papers*, so a History spine on placeholder papers would decay against
+   dates that are not hers, and a wrong Cambridge combination would warm content for a paper she never sits.
+   Seeding a spine is what turns those rows from unused date-holders into live scheduler inputs.
+2. **`active = 0` on statements a later extraction drops.** The seed upsert never deactivates a statement that has
+   disappeared from the spec. Cambridge 0992 withdrew Issue 6 content; without this, that content stays `active = 1`
+   for ever, so it keeps a place in the queue, in the coverage denominator and in the prompt's statement list.
+
+Order either of them before the spine, or seed nothing for that subject.

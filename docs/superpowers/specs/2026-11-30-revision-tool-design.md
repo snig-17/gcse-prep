@@ -128,6 +128,30 @@ transcribe mark schemes rather than judge against them. Four layers:
    the two or three answers where stakes are highest and the self-mark least
    trustworthy, and tells her to take those to her teacher.
 
+### 7.2a Layer 1 does NOT apply to levels-marked answers — resolving a contradiction in this spec
+
+> **Amendment (final whole-branch review).** §7.2 layer 1 and the stratification
+> paragraph below contradicted each other for levels-marked questions, and the
+> build resolved it the dangerous way: it rendered one tick box per available
+> mark for a History 16-marker and a J277 8-marker, asked the model to supply
+> per-mark wording that **does not exist** for such questions, and computed a
+> score from the ticks. That is precisely what the paragraph below forbids.
+
+**The mark-point tick list is for short and calculation questions only.** Those
+have a real, enumerable mark scheme: four marks, four specific points.
+
+**For `extended_levels` questions there is no such list** — there are level
+descriptors (L1 1–4, L2 5–8, …). So:
+
+- Ask the model for the **level descriptors**, never per-mark points.
+- Render a **single-choice level picker**. A level is a judgement against
+  published criteria, not a typed score, so the no-typed-score rule survives.
+- The model's reading is a **disagreement flag only**, never a verdict.
+- Every levels answer is eligible for teacher escalation, which is where its
+  real check lives.
+
+Never multiply `marksAvailable` into checkboxes for a levels answer.
+
 **Stratify by question type.** Short factual questions self-mark reliably.
 Self-marking collapses on **levels-marked extended responses** (History
 16-markers, science 6-markers, the J277 8-marker) — exactly where the 8→9
@@ -158,6 +182,26 @@ coverage advances from ordinary practice without her tagging anything by hand.
 | Error cluster | Drill N past questions of that type | `timed` attempts + diagnosis |
 | Scheduled paper | Full paper on paper, under time | `closed_timed` attempts |
 
+### 7.3a The Today queue must be able to record its own actions
+
+> **Amendment (final whole-branch review).** §7.3's table says each queue item
+> *writes* an attempt, but nothing in this spec said the Today screen needs a
+> control to do it, and the build shipped a read-only screen. The consequence:
+> three of the four actions could not be recorded at all, so nothing she did
+> changed any scheduler input, and the queue served **the same four statements
+> every day indefinitely**. The only way to advance a statement was to upload a
+> past paper with its mark scheme — 642 times.
+
+Each Today card carries a record control posting to `POST /api/attempts`:
+"Tested myself — got it right" / "got it wrong", writing a `closed_untimed`
+attempt (a `timed` one for a drill). Self-tests are not tied to a real paper,
+so `recordAttempt` needs either a nullable `paper_id` or one synthetic
+self-test paper per subject.
+
+**Break score ties with a rotation** (topic order, or a per-day seeded
+shuffle). A queue that is byte-identical two days running reads as broken even
+when the scoring is correct.
+
 ### 7.4 Data model (D1)
 
 **`spec_statement`** — the content spine.
@@ -170,7 +214,7 @@ coverage advances from ordinary practice without her tagging anything by hand.
 > scheduler rule (§7.5) keeping core content warm to 18 June.
 
 Seed counts, verified by `pdftotext -layout`: Biology **176**, Chemistry
-**182**, Physics **195**; Paper-2-only suffixed statements 42 / 52 / 46.
+**182**, Physics **195**; Paper-2-only suffixed statements 42 / 52 / 48.
 `active = false` carries the History Issue 6 removals, so the tool can say
 *"this is in your textbook and is no longer examinable"*.
 
@@ -257,6 +301,42 @@ posting to a presigned R2 URL. The Cloudflare Access cookie behaviour from a
 Shortcut is a genuine unknown. Spike this before anything else; it is the
 highest-friction step and friction is anti-goal 1.
 
+#### 7.6.1 Transport spike outcome (recorded 2026-11-30)
+
+**Proven (server side, local Workers runtime):**
+- R2 *bindings* cannot presign URLs. S3-style presigning needs R2 S3-API
+  credentials as secrets, targets `r2.cloudflarestorage.com`, and cannot be run
+  locally. The spike instead uses a **Worker-signed URL**: `POST /api/upload-url`
+  `{subject}` returns `{url, key}`; the URL is HMAC-signed and expires in 10 min;
+  `PUT` to it streams the body into the `SCRIPTS` bucket and inserts a `capture`
+  row (`status='pending'`). Test `app/test/upload.test.ts` issues a URL, PUTs
+  200 KB of real bytes, reads them back from R2, asserts byte equality, and
+  asserts tampered/expired URLs are refused and write nothing.
+- Because the PUT URL carries its own credential, it works whether or not that
+  route sits behind Access.
+
+**UNTESTED, pending a real device:** whether an iOS Shortcut can reach either
+endpoint through Cloudflare Access. No iPad and no deployed Worker were
+available. Nothing from this paragraph onwards — this one and the "Open
+decision" list that follows it — is a finding; it is the plan for finding out.
+Only the "Proven" list above was observed.
+
+**Open decision (choose after the device test):**
+1. *Everything behind Access; Shortcut sends a Service Token.* Needs a Service
+   Token (Client ID + Secret) created in Zero Trust, a Service Auth policy on
+   the app, and the Shortcut sending `CF-Access-Client-Id` and
+   `CF-Access-Client-Secret` headers on both calls. The secret lives in the
+   Shortcut on her iPad and is long-lived until rotated. Unknown: whether the
+   second call (PUT) needs the headers too (it does if the route is protected).
+2. *Exclude `/api/upload-url` and `/api/upload` from Access (Bypass policy),
+   protect with `UPLOAD_TOKEN` bearer (already implemented, optional) plus the
+   signed PUT URL.* Fewer moving parts in the Shortcut; the bearer is the sole
+   gate on issuing URLs, so it must be a long random secret.
+3. *Shortcut path fails:* fall back to a Safari upload page behind normal Access
+   login (cookie-based, works in a browser by construction, more taps).
+Do not design the rest of capture around any of these until one is observed
+working on the device. Recipe: `docs/shortcut-upload-recipe.md`.
+
 ### 7.7 What she sees
 
 **Today** — the queue, each item with an action and a reason.
@@ -280,6 +360,12 @@ highest-friction step and friction is anti-goal 1.
 | Decay recompute | Cron Trigger |
 | Auth | Cloudflare Access |
 
+> **Cost per paper: UNMEASURED (recorded at Task 12).** Any pence-per-paper figure quoted while choosing the
+> Claude API over Workers AI (20-30p) is arithmetic from token prices, not an observation, and nothing has been
+> deployed or run against the real API. `docs/deploy.md` ("Measuring the cost") is the procedure and holds the
+> table for the real figure. When it is filled in, replace this note with the measured number, say how far it is
+> from the estimate, and revisit this section's argument if it is far off.
+
 **Claude API** via `@anthropic-ai/sdk`, key in a Worker secret.
 `claude-opus-5-5` ($4/$20 per MTok, **cache reads $0.20**); adaptive thinking
 with `effort: "high"` (the default `medium` is too shallow for locating an
@@ -288,6 +374,19 @@ server-side refusal fallback (`fallbacks: "default"`, beta
 `server-side-fallback-2026-07-01`).
 
 **Batch the whole paper into one diagnosis pass, 1-hour cache TTL.**
+
+**Breakpoints go on what is reused *across* requests.** Order the system blocks
+by breadth of reuse: error taxonomy (identical for every subject), then the
+subject's statement list (identical for every paper of that subject), then the
+mark scheme (this paper only), then the script images in `messages`. Put
+`cache_control` on the **taxonomy** and the **statement list**; leave the mark
+scheme after the last breakpoint, uncached.
+
+> **Correction from review:** an earlier draft said to put the breakpoint on
+> "the last stable block" and counted the mark scheme as stable. With one
+> request per paper, that block is written at the 1.25–2x premium and can never
+> be read except by a retry inside the hour — the cache cost with none of the
+> benefit.
 
 > **Correction from review:** cache writes cost 1.25–2×, so break-even is 2–3
 > reads and the 5-minute TTL starts at request time. Question-at-a-time
@@ -305,6 +404,22 @@ structurally; the credits already exist; this is the accuracy-critical path.
 first ten papers through both against her teacher's marks before committing.
 
 **Privacy:** her handwritten work is sent to the Anthropic API.
+
+**Mark-point wording (narrow exception, Task 12 review).** "Mark-scheme text is never persisted" exists to keep
+exam-board copyright out of the public repository. The tick list needs each mark point's wording, so the model
+returns it and it is held in `draft_mark_point` WITH THE PENDING DRAFT, in her own D1 instance, and deleted on
+confirm or reject. Nothing survives confirm or reject, the mark scheme as a whole is still never stored, and none
+of it may reach git or a log.
+
+**The tick lock is against inadvertent anchoring, by design not oversight.** The AI's reading stays in the
+`/api/pending` payload and the lock resets on reload, so devtools or a refresh can see it early. A separate lock
+endpoint would close that, and was ruled not worth building: the lock exists so an honest student does not drift
+toward the model's number while deciding. It cannot stop a determined student, and nothing client-side can: she
+can simply tick dishonestly. Protecting the honest case is the achievable goal.
+
+**Trajectory grace is applied in the UI only.** `GET /api/coverage` still returns `onTrack: false` on day one
+(target 1, started 0); the bundled UI softens that to "Just starting" inside a 5% margin. A future consumer of
+`onTrack` must apply its own grace or it will show a false "behind".
 
 **Deliberately unused:** KV, Durable Objects, Queues (revisit if 10–30s
 diagnosis latency needs async handling).

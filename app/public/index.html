@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>GCSE revision</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top"><h1>GCSE revision</h1></header>
+  <main>
+    <section id="today" class="screen" aria-labelledby="h-today">
+      <h2 id="h-today">Today</h2>
+      <label class="inline">Time today
+        <select id="minutes">
+          <option value="30">30 min</option>
+          <option value="60" selected>1 hour</option>
+          <option value="90">1.5 hours</option>
+          <option value="120">2 hours</option>
+        </select>
+      </label>
+      <div id="today-body" aria-live="polite">Loading…</div>
+    </section>
+
+    <section id="log" class="screen" aria-labelledby="h-log" hidden>
+      <h2 id="h-log">Log a paper</h2>
+      <form id="upload-form">
+        <label>Paper <select id="paper" required></select></label>
+        <label>Sitting of the past paper <input id="series" required placeholder="2024-06" maxlength="16" pattern="[0-9A-Za-z -]{1,16}"></label>
+        <label>When did you sit this? <input id="sat-at" type="date" required></label>
+        <p class="muted small">Defaults to today. Set the real date when you sat the paper earlier and are only uploading it now: the gap between two papers is what decides whether work counts as retained.</p>
+        <label>How you sat it
+          <select id="conditions">
+            <option value="closed_untimed" selected>Closed book, untimed</option>
+            <option value="closed_timed">Closed book, timed</option>
+            <option value="timed">Timed, open</option>
+            <option value="open">Open book</option>
+          </select>
+        </label>
+        <label>Marked script (PDF from GoodNotes) <input id="file" type="file" accept="application/pdf"></label>
+        <p class="muted small">PDF only. Photographed paper scripts (a timed paper sat on paper) are not supported by this file picker: make the photos into one PDF first, for example with the Shortcuts "Make PDF" action.</p>
+        <label>Mark scheme (paste the text) <textarea id="markscheme" rows="6" required></textarea></label>
+        <p class="muted small">The mark scheme is sent for marking and is not stored.</p>
+        <button type="submit" id="go">Upload and mark</button>
+      </form>
+      <p id="log-status" role="status" aria-live="polite"></p>
+      <div id="notices"></div>
+      <div id="unmarked"></div>
+      <h2>To confirm</h2>
+      <div id="drafts" aria-live="polite">Loading…</div>
+    </section>
+
+    <section id="coverage" class="screen" aria-labelledby="h-cov" hidden>
+      <h2 id="h-cov">Coverage</h2>
+      <div id="coverage-body">Loading…</div>
+      <h2>Marking calibration</h2>
+      <div id="calibration"></div>
+      <h2>Take to your teacher</h2>
+      <div id="escalations"></div>
+      <h2>Your teacher's marks</h2>
+      <div id="answers"></div>
+      <p id="answers-status" role="status"></p>
+    </section>
+  </main>
+
+  <nav class="tabs" aria-label="Screens">
+    <a href="#today" data-tab="today">Today</a>
+    <a href="#log" data-tab="log">Log</a>
+    <a href="#coverage" data-tab="coverage">Coverage</a>
+  </nav>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,36 @@
+{
+  "name": "gcse-revision-tool",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-08-01",
+  // No public URL until the owner attaches a hostname that Cloudflare Access already covers
+  // (docs/deploy.md). A first deploy must not be reachable by anyone.
+  "workers_dev": false,
+  "preview_urls": false,
+  // Lets the nightly cron's invocation be seen. The code logs fixed strings only, never exam text.
+  "observability": { "enabled": true },
+  // Secrets are never in this file. Naming them here makes `wrangler deploy` refuse to ship a
+  // Worker that is missing one (docs/deploy.md step 4).
+  "secrets": { "required": ["UPLOAD_SIGNING_KEY", "UPLOAD_TOKEN", "ANTHROPIC_API_KEY"] },
+  "triggers": { "crons": ["17 2 * * *"] },
+  // The three screens. Static files are served by the platform; /api/* always reaches the Worker.
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "gcse-revision",
+      // REPLACE with the id printed by `npx wrangler d1 create gcse-revision` (docs/deploy.md step 3).
+      "database_id": "local-placeholder",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "SCRIPTS",
+      "bucket_name": "gcse-scripts"
+    }
+  ]
+}

@@ -1,0 +1,714 @@
+[
+  {
+    "subject": "J277",
+    "code": "1.1.1.1",
+    "text": "The purpose of the CPU: The fetch-execute cycle",
+    "topicPath": "1.1.1 Architecture of the CPU",
+    "assessedOnPaper1": true,
+    "guidance": "Required: What actions occur at each stage of the fetch-execute cycle; The role/purpose of each component and what it manages, stores, or controls during the fetch-execute cycle; The purpose of each register, what it stores (data or address); The difference between storing data and an address. Not required: Knowledge of passing of data between registers in each stage."
+  },
+  {
+    "subject": "J277",
+    "code": "1.1.1.2",
+    "text": "Common CPU components and their function: ALU (Arithmetic Logic Unit); CU (Control Unit); Cache; Registers",
+    "topicPath": "1.1.1 Architecture of the CPU",
+    "assessedOnPaper1": true,
+    "guidance": "Required: What actions occur at each stage of the fetch-execute cycle; The role/purpose of each component and what it manages, stores, or controls during the fetch-execute cycle; The purpose of each register, what it stores (data or address); The difference between storing data and an address. Not required: Knowledge of passing of data between registers in each stage."
+  },
+  {
+    "subject": "J277",
+    "code": "1.1.1.3",
+    "text": "Von Neumann architecture: MAR (Memory Address Register); MDR (Memory Data Register); Program Counter; Accumulator",
+    "topicPath": "1.1.1 Architecture of the CPU",
+    "assessedOnPaper1": true,
+    "guidance": "Required: What actions occur at each stage of the fetch-execute cycle; The role/purpose of each component and what it manages, stores, or controls during the fetch-execute cycle; The purpose of each register, what it stores (data or address); The difference between storing data and an address. Not required: Knowledge of passing of data between registers in each stage."
+  },
+  {
+    "subject": "J277",
+    "code": "1.1.2.1",
+    "text": "How common characteristics of CPUs affect their performance: Clock speed; Cache size; Number of cores",
+    "topicPath": "1.1.2 CPU performance",
+    "assessedOnPaper1": true,
+    "guidance": "Required: Understanding of each characteristic listed; The effects of changing any of the common characteristics on system performance, either individually or in combination."
+  },
+  {
+    "subject": "J277",
+    "code": "1.1.3.1",
+    "text": "The purpose and characteristics of embedded systems",
+    "topicPath": "1.1.3 Embedded systems",
+    "assessedOnPaper1": true,
+    "guidance": "Required: What embedded systems are; Typical characteristics of embedded systems; Familiarity with a range of different embedded systems."
+  },
+  {
+    "subject": "J277",
+    "code": "1.1.3.2",
+    "text": "Examples of embedded systems",
+    "topicPath": "1.1.3 Embedded systems",
+    "assessedOnPaper1": true,
+    "guidance": "Required: What embedded systems are; Typical characteristics of embedded systems; Familiarity with a range of different embedded systems."
+  },
+  {
+    "subject": "J277",
+    "code": "1.2.1.1",
+    "text": "The need for primary storage",
+    "topicPath": "1.2.1 Primary storage (memory)",
+    "assessedOnPaper1": true,
+    "guidance": "Required: Why computers have primary storage (memory) (How this usually consists of RAM and ROM); Key characteristics of RAM and ROM; Why virtual memory may be needed in a system; How virtual memory works (Transfer of data between RAM and secondary storage when RAM is full)."
+  },
+  {
+    "subject": "J277",
+    "code": "1.2.1.2",
+    "text": "The difference between RAM and ROM",
+    "topicPath": "1.2.1 Primary storage (memory)",
+    "assessedOnPaper1": true,
+    "guidance": "Required: Why computers have primary storage (memory) (How this usually consists of RAM and ROM); Key characteristics of RAM and ROM; Why virtual memory may be needed in a system; How virtual memory works (Transfer of data between RAM and secondary storage when RAM is full)."
+  },
+  {
+    "subject": "J277",
+    "code": "1.2.1.3",
+    "text": "The purpose of ROM in a computer system",
+    "topicPath": "1.2.1 Primary storage (memory)",
+    "assessedOnPaper1": true,
+    "guidance": "Required: Why computers have primary storage (memory) (How this usually consists of RAM and ROM); Key characteristics of RAM and ROM; Why virtual memory may be needed in a system; How virtual memory works (Transfer of data between RAM and secondary storage when RAM is full)."
+  },
+  {
+    "subject": "J277",
+    "code": "1.2.1.4",
+    "text": "The purpose of RAM in a computer system",
+    "topicPath": "1.2.1 Primary storage (memory)",
+    "assessedOnPaper1": true,
+    "guidance": "Required: Why computers have primary storage (memory) (How this usually consists of RAM and ROM); Key characteristics of RAM and ROM; Why virtual memory may be needed in a system; How virtual memory works (Transfer of data between RAM and secondary storage when RAM is full)."
+  },
+  {
+    "subject": "J277",
+    "code": "1.2.1.5",
+    "text": "Virtual memory",
+    "topicPath": "1.2.1 Primary storage (memory)",
+    "assessedOnPaper1": true,
+    "guidance": "Required: Why computers have primary storage (memory) (How this usually consists of RAM and ROM); Key characteristics of RAM and ROM; Why virtual memory may be needed in a system; How virtual memory works (Transfer of data between RAM and secondary storage when RAM is full)."
+  },
+  {
+    "subject": "J277",
+    "code": "1.2.1.6",
+    "text": "Cache",
+    "topicPath": "1.2.1 Primary storage (memory)",
+    "assessedOnPaper1": true,
+    "guidance": "Required: Why computers have primary storage (memory) (How this usually consists of RAM and ROM); Key characteristics of RAM and ROM; Why virtual memory may be needed in a system; How virtual memory works (Transfer of data between RAM and secondary storage when RAM is full)."
+  },
+  {
+    "subject": "J277",
+    "code": "1.2.2.1",
+    "text": "The need for secondary storage",
+    "topicPath": "1.2.2 Secondary storage",
+    "assessedOnPaper1": true,
+    "guidance": "Required: Why computers have secondary storage; Recognise a range of secondary storage devices/media; Differences between each type of storage device/medium; Compare advantages/disadvantages for each storage device; Be able to apply their knowledge in context within scenarios. Not required: Understanding of the component parts of these types of storage."
+  },
+  {
+    "subject": "J277",
+    "code": "1.2.2.2",
+    "text": "Common types of storage: Optical; Magnetic; Solid state",
+    "topicPath": "1.2.2 Secondary storage",
+    "assessedOnPaper1": true,
+    "guidance": "Required: Why computers have secondary storage; Recognise a range of secondary storage devices/media; Differences between each type of storage device/medium; Compare advantages/disadvantages for each storage device; Be able to apply their knowledge in context within scenarios. Not required: Understanding of the component parts of these types of storage."
+  },
+  {
+    "subject": "J277",
+    "code": "1.2.2.3",
+    "text": "Suitable storage devices and storage media for a given application",
+    "topicPath": "1.2.2 Secondary storage",
+    "assessedOnPaper1": true,
+    "guidance": "Required: Why computers have secondary storage; Recognise a range of secondary storage devices/media; Differences between each type of storage device/medium; Compare advantages/disadvantages for each storage device; Be able to apply their knowledge in context within scenarios. Not required: Understanding of the component parts of these types of storage."
+  },
+  {
+    "subject": "J277",
+    "code": "1.2.2.4",
+    "text": "The advantages and disadvantages of different storage devices and storage media relating to these characteristics: Capacity; Speed; Portability; Durability; Reliability; Cost",
+    "topicPath": "1.2.2 Secondary storage",
+    "assessedOnPaper1": true,
+    "guidance": "Required: Why computers have secondary storage; Recognise a range of secondary storage devices/media; Differences between each type of storage device/medium; Compare advantages/disadvantages for each storage device; Be able to apply their knowledge in context within scenarios. Not required: Understanding of the component parts of these types of storage."
+  },
+  {
+    "subject": "J277",
+    "code": "1.2.3.1",
+    "text": "The units of data storage: Bit; Nibble (4 bits); Byte (8 bits); Kilobyte (1,000 bytes or 1 KB); Megabyte (1,000 KB); Gigabyte (1,000 MB); Terabyte (1,000 GB); Petabyte (1,000 TB)",
+    "topicPath": "1.2.3 Units",
+    "assessedOnPaper1": true,
+    "guidance": "Required: Why data must be stored in binary format; Familiarity with data units and moving between each; Data storage devices have different fixed capacities; Calculate required storage capacity for a given set of files; Calculate file sizes of sound, images and text files (sound file size = sample rate x duration (s) x bit depth; image file size = colour depth x image height (px) x image width (px); text file size = bits per character x number of characters). Alternatives: Use of 1,024 for conversions and calculations would be acceptable; Allowance for metadata in calculations may be used."
+  },
+  {
+    "subject": "J277",
+    "code": "1.2.3.2",
+    "text": "How data needs to be converted into a binary format to be processed by a computer",
+    "topicPath": "1.2.3 Units",
+    "assessedOnPaper1": true,
+    "guidance": "Required: Why data must be stored in binary format; Familiarity with data units and moving between each; Data storage devices have different fixed capacities; Calculate required storage capacity for a given set of files; Calculate file sizes of sound, images and text files (sound file size = sample rate x duration (s) x bit depth; image file size = colour depth x image height (px) x image width (px); text file size = bits per character x number of characters). Alternatives: Use of 1,024 for conversions and calculations would be acceptable; Allowance for metadata in calculations may be used."
+  },
+  {
+    "subject": "J277",
+    "code": "1.2.3.3",
+    "text": "Data capacity and calculation of data capacity requirements",
+    "topicPath": "1.2.3 Units",
+    "assessedOnPaper1": true,
+    "guidance": "Required: Why data must be stored in binary format; Familiarity with data units and moving between each; Data storage devices have different fixed capacities; Calculate required storage capacity for a given set of files; Calculate file sizes of sound, images and text files (sound file size = sample rate x duration (s) x bit depth; image file size = colour depth x image height (px) x image width (px); text file size = bits per character x number of characters). Alternatives: Use of 1,024 for conversions and calculations would be acceptable; Allowance for metadata in calculations may be used."
+  },
+  {
+    "subject": "J277",
+    "code": "1.2.4.1",
+    "text": "How to convert positive denary whole numbers to binary numbers (up to and including 8 bits) and vice versa",
+    "topicPath": "1.2.4 Data storage > Numbers",
+    "assessedOnPaper1": true,
+    "guidance": "Required: Denary number range 0 – 255; Hexadecimal range 00 – FF; Binary number range 00000000 – 11111111; Understanding of the terms ‘most significant bit’, and ‘least significant bit’; Conversion of any number in these ranges to another number base; Ability to deal with binary numbers containing between 1 and 8 bits (e.g. 11010 is the same as 00011010); Understand the effect of a binary shift (both left or right) on a number; Carry out a binary shift (both left and right)."
+  },
+  {
+    "subject": "J277",
+    "code": "1.2.4.2",
+    "text": "How to add two binary integers together (up to and including 8 bits) and explain overflow errors which may occur",
+    "topicPath": "1.2.4 Data storage > Numbers",
+    "assessedOnPaper1": true,
+    "guidance": "Required: Denary number range 0 – 255; Hexadecimal range 00 – FF; Binary number range 00000000 – 11111111; Understanding of the terms ‘most significant bit’, and ‘least significant bit’; Conversion of any number in these ranges to another number base; Ability to deal with binary numbers containing between 1 and 8 bits (e.g. 11010 is the same as 00011010); Understand the effect of a binary shift (both left or right) on a number; Carry out a binary shift (both left and right)."
+  },
+  {
+    "subject": "J277",
+    "code": "1.2.4.3",
+    "text": "How to convert positive denary whole numbers into 2-digit hexadecimal numbers and vice versa",
+    "topicPath": "1.2.4 Data storage > Numbers",
+    "assessedOnPaper1": true,
+    "guidance": "Required: Denary number range 0 – 255; Hexadecimal range 00 – FF; Binary number range 00000000 – 11111111; Understanding of the terms ‘most significant bit’, and ‘least significant bit’; Conversion of any number in these ranges to another number base; Ability to deal with binary numbers containing between 1 and 8 bits (e.g. 11010 is the same as 00011010); Understand the effect of a binary shift (both left or right) on a number; Carry out a binary shift (both left and right)."
+  },
+  {
+    "subject": "J277",
+    "code": "1.2.4.4",
+    "text": "How to convert binary integers to their hexadecimal equivalents and vice versa",
+    "topicPath": "1.2.4 Data storage > Numbers",
+    "assessedOnPaper1": true,
+    "guidance": "Required: Denary number range 0 – 255; Hexadecimal range 00 – FF; Binary number range 00000000 – 11111111; Understanding of the terms ‘most significant bit’, and ‘least significant bit’; Conversion of any number in these ranges to another number base; Ability to deal with binary numbers containing between 1 and 8 bits (e.g. 11010 is the same as 00011010); Understand the effect of a binary shift (both left or right) on a number; Carry out a binary shift (both left and right)."
+  },
+  {
+    "subject": "J277",
+    "code": "1.2.4.5",
+    "text": "Binary shifts",
+    "topicPath": "1.2.4 Data storage > Numbers",
+    "assessedOnPaper1": true,
+    "guidance": "Required: Denary number range 0 – 255; Hexadecimal range 00 – FF; Binary number range 00000000 – 11111111; Understanding of the terms ‘most significant bit’, and ‘least significant bit’; Conversion of any number in these ranges to another number base; Ability to deal with binary numbers containing between 1 and 8 bits (e.g. 11010 is the same as 00011010); Understand the effect of a binary shift (both left or right) on a number; Carry out a binary shift (both left and right)."
+  },
+  {
+    "subject": "J277",
+    "code": "1.2.4.6",
+    "text": "The use of binary codes to represent characters",
+    "topicPath": "1.2.4 Data storage > Characters",
+    "assessedOnPaper1": true,
+    "guidance": "Required: How characters are represented in binary; How the number of characters stored is limited by the bits available; The differences between and impact of each character set; Understand how character sets are logically ordered, e.g. the character code for ‘B’ will be one more than the character code for ‘A’; Binary representation of ASCII in the exam will use 8 bits. Not required: Memorisation of character set codes."
+  },
+  {
+    "subject": "J277",
+    "code": "1.2.4.7",
+    "text": "The term ‘character set’",
+    "topicPath": "1.2.4 Data storage > Characters",
+    "assessedOnPaper1": true,
+    "guidance": "Required: How characters are represented in binary; How the number of characters stored is limited by the bits available; The differences between and impact of each character set; Understand how character sets are logically ordered, e.g. the character code for ‘B’ will be one more than the character code for ‘A’; Binary representation of ASCII in the exam will use 8 bits. Not required: Memorisation of character set codes."
+  },
+  {
+    "subject": "J277",
+    "code": "1.2.4.8",
+    "text": "The relationship between the number of bits per character in a character set, and the number of characters which can be represented, e.g.: ASCII; Unicode",
+    "topicPath": "1.2.4 Data storage > Characters",
+    "assessedOnPaper1": true,
+    "guidance": "Required: How characters are represented in binary; How the number of characters stored is limited by the bits available; The differences between and impact of each character set; Understand how character sets are logically ordered, e.g. the character code for ‘B’ will be one more than the character code for ‘A’; Binary representation of ASCII in the exam will use 8 bits. Not required: Memorisation of character set codes."
+  },
+  {
+    "subject": "J277",
+    "code": "1.2.4.9",
+    "text": "How an image is represented as a series of pixels, represented in binary",
+    "topicPath": "1.2.4 Data storage > Images",
+    "assessedOnPaper1": true,
+    "guidance": "Required: Each pixel has a specific colour, represented by a specific code; The effect on image size and quality when changing colour depth and resolution; Metadata stores additional image information (e.g. height, width, etc.)."
+  },
+  {
+    "subject": "J277",
+    "code": "1.2.4.10",
+    "text": "Metadata",
+    "topicPath": "1.2.4 Data storage > Images",
+    "assessedOnPaper1": true,
+    "guidance": "Required: Each pixel has a specific colour, represented by a specific code; The effect on image size and quality when changing colour depth and resolution; Metadata stores additional image information (e.g. height, width, etc.)."
+  },
+  {
+    "subject": "J277",
+    "code": "1.2.4.11",
+    "text": "The effect of colour depth and resolution on: The quality of the image; The size of an image file",
+    "topicPath": "1.2.4 Data storage > Images",
+    "assessedOnPaper1": true,
+    "guidance": "Required: Each pixel has a specific colour, represented by a specific code; The effect on image size and quality when changing colour depth and resolution; Metadata stores additional image information (e.g. height, width, etc.)."
+  },
+  {
+    "subject": "J277",
+    "code": "1.2.4.12",
+    "text": "How sound can be sampled and stored in digital form",
+    "topicPath": "1.2.4 Data storage > Sound",
+    "assessedOnPaper1": true,
+    "guidance": "Required: Analogue sounds must be stored in binary; Sample rate – measured in Hertz (Hz); Duration – how many seconds of audio the sound file contains; Bit depth – number of bits available to store each sample (e.g. 16-bit)."
+  },
+  {
+    "subject": "J277",
+    "code": "1.2.4.13",
+    "text": "The effect of sample rate, duration and bit depth on: The playback quality; The size of a sound file",
+    "topicPath": "1.2.4 Data storage > Sound",
+    "assessedOnPaper1": true,
+    "guidance": "Required: Analogue sounds must be stored in binary; Sample rate – measured in Hertz (Hz); Duration – how many seconds of audio the sound file contains; Bit depth – number of bits available to store each sample (e.g. 16-bit)."
+  },
+  {
+    "subject": "J277",
+    "code": "1.2.5.1",
+    "text": "The need for compression",
+    "topicPath": "1.2.5 Compression",
+    "assessedOnPaper1": true,
+    "guidance": "Required: Common scenarios where compression may be needed; Advantages and disadvantages of each type of compression; Effects on the file for each type of compression. Not required: Ability to carry out specific compression algorithms."
+  },
+  {
+    "subject": "J277",
+    "code": "1.2.5.2",
+    "text": "Types of compression: Lossy; Lossless",
+    "topicPath": "1.2.5 Compression",
+    "assessedOnPaper1": true,
+    "guidance": "Required: Common scenarios where compression may be needed; Advantages and disadvantages of each type of compression; Effects on the file for each type of compression. Not required: Ability to carry out specific compression algorithms."
+  },
+  {
+    "subject": "J277",
+    "code": "1.3.1.1",
+    "text": "Types of network: LAN (Local Area Network); WAN (Wide Area Network)",
+    "topicPath": "1.3.1 Networks and topologies",
+    "assessedOnPaper1": true,
+    "guidance": "Required: The characteristics of LANs and WANs including common examples of each; Understanding of different factors that can affect the performance of a network, e.g.: Number of devices connected; Bandwidth; The tasks performed by each piece of hardware; The concept of the Internet as a network of computer networks; A Domain Name Service (DNS) is made up of multiple Domain Name Servers; A DNS’s role in the conversion of a URL to an IP address; Concept of servers providing services (e.g. Web server → Web pages, File server → file storage/retrieval); Concept of clients requesting/using services from a server; The Cloud: remote service provision (e.g. storage, software, processing); Advantages and disadvantages of the Cloud; Advantages and disadvantages of the Star and Mesh topologies; Apply understanding of networks to a given scenario."
+  },
+  {
+    "subject": "J277",
+    "code": "1.3.1.2",
+    "text": "Factors that affect the performance of networks",
+    "topicPath": "1.3.1 Networks and topologies",
+    "assessedOnPaper1": true,
+    "guidance": "Required: The characteristics of LANs and WANs including common examples of each; Understanding of different factors that can affect the performance of a network, e.g.: Number of devices connected; Bandwidth; The tasks performed by each piece of hardware; The concept of the Internet as a network of computer networks; A Domain Name Service (DNS) is made up of multiple Domain Name Servers; A DNS’s role in the conversion of a URL to an IP address; Concept of servers providing services (e.g. Web server → Web pages, File server → file storage/retrieval); Concept of clients requesting/using services from a server; The Cloud: remote service provision (e.g. storage, software, processing); Advantages and disadvantages of the Cloud; Advantages and disadvantages of the Star and Mesh topologies; Apply understanding of networks to a given scenario."
+  },
+  {
+    "subject": "J277",
+    "code": "1.3.1.3",
+    "text": "The different roles of computers in a client-server and a peer-to-peer network",
+    "topicPath": "1.3.1 Networks and topologies",
+    "assessedOnPaper1": true,
+    "guidance": "Required: The characteristics of LANs and WANs including common examples of each; Understanding of different factors that can affect the performance of a network, e.g.: Number of devices connected; Bandwidth; The tasks performed by each piece of hardware; The concept of the Internet as a network of computer networks; A Domain Name Service (DNS) is made up of multiple Domain Name Servers; A DNS’s role in the conversion of a URL to an IP address; Concept of servers providing services (e.g. Web server → Web pages, File server → file storage/retrieval); Concept of clients requesting/using services from a server; The Cloud: remote service provision (e.g. storage, software, processing); Advantages and disadvantages of the Cloud; Advantages and disadvantages of the Star and Mesh topologies; Apply understanding of networks to a given scenario."
+  },
+  {
+    "subject": "J277",
+    "code": "1.3.1.4",
+    "text": "The hardware needed to connect stand-alone computers into a Local Area Network: Wireless access points; Routers; Switches; NIC (Network Interface Controller/Card); Transmission media",
+    "topicPath": "1.3.1 Networks and topologies",
+    "assessedOnPaper1": true,
+    "guidance": "Required: The characteristics of LANs and WANs including common examples of each; Understanding of different factors that can affect the performance of a network, e.g.: Number of devices connected; Bandwidth; The tasks performed by each piece of hardware; The concept of the Internet as a network of computer networks; A Domain Name Service (DNS) is made up of multiple Domain Name Servers; A DNS’s role in the conversion of a URL to an IP address; Concept of servers providing services (e.g. Web server → Web pages, File server → file storage/retrieval); Concept of clients requesting/using services from a server; The Cloud: remote service provision (e.g. storage, software, processing); Advantages and disadvantages of the Cloud; Advantages and disadvantages of the Star and Mesh topologies; Apply understanding of networks to a given scenario."
+  },
+  {
+    "subject": "J277",
+    "code": "1.3.1.5",
+    "text": "The Internet as a worldwide collection of computer networks: DNS (Domain Name Server); Hosting; The Cloud; Web servers and clients",
+    "topicPath": "1.3.1 Networks and topologies",
+    "assessedOnPaper1": true,
+    "guidance": "Required: The characteristics of LANs and WANs including common examples of each; Understanding of different factors that can affect the performance of a network, e.g.: Number of devices connected; Bandwidth; The tasks performed by each piece of hardware; The concept of the Internet as a network of computer networks; A Domain Name Service (DNS) is made up of multiple Domain Name Servers; A DNS’s role in the conversion of a URL to an IP address; Concept of servers providing services (e.g. Web server → Web pages, File server → file storage/retrieval); Concept of clients requesting/using services from a server; The Cloud: remote service provision (e.g. storage, software, processing); Advantages and disadvantages of the Cloud; Advantages and disadvantages of the Star and Mesh topologies; Apply understanding of networks to a given scenario."
+  },
+  {
+    "subject": "J277",
+    "code": "1.3.1.6",
+    "text": "Star and Mesh network topologies",
+    "topicPath": "1.3.1 Networks and topologies",
+    "assessedOnPaper1": true,
+    "guidance": "Required: The characteristics of LANs and WANs including common examples of each; Understanding of different factors that can affect the performance of a network, e.g.: Number of devices connected; Bandwidth; The tasks performed by each piece of hardware; The concept of the Internet as a network of computer networks; A Domain Name Service (DNS) is made up of multiple Domain Name Servers; A DNS’s role in the conversion of a URL to an IP address; Concept of servers providing services (e.g. Web server → Web pages, File server → file storage/retrieval); Concept of clients requesting/using services from a server; The Cloud: remote service provision (e.g. storage, software, processing); Advantages and disadvantages of the Cloud; Advantages and disadvantages of the Star and Mesh topologies; Apply understanding of networks to a given scenario."
+  },
+  {
+    "subject": "J277",
+    "code": "1.3.2.1",
+    "text": "Modes of connection: Wired (Ethernet); Wireless (Wi-Fi; Bluetooth)",
+    "topicPath": "1.3.2 Wired and wireless networks, protocols and layers",
+    "assessedOnPaper1": true,
+    "guidance": "Required: Compare benefits and drawbacks of wired versus wireless connection; Recommend one or more connections for a given scenario; The principle of encryption to secure data across network connections; IP addressing and the format of an IP address (IPv4 and IPv6); A MAC address is assigned to devices; its use within a network; its format; The principle of a standard to provide rules for areas of computing; Standards allows hardware/software to interact across different manufacturers/producers; The principle of a (communication) protocol as a set of rules for transferring data; That different types of protocols are used for different purposes; The basic principles of each protocol i.e. its purpose and key features; How layers are used in protocols, and the benefits of using layers; for a teaching example, please refer to the 4-layer TCP/IP model. Not required: Understand how Ethernet, Wi-Fi and Bluetooth protocols work; Understand differences between static and dynamic, or public and private IP addresses; Knowledge of individual standards; Knowledge of the names and function of each TCP/IP layer."
+  },
+  {
+    "subject": "J277",
+    "code": "1.3.2.2",
+    "text": "Encryption",
+    "topicPath": "1.3.2 Wired and wireless networks, protocols and layers",
+    "assessedOnPaper1": true,
+    "guidance": "Required: Compare benefits and drawbacks of wired versus wireless connection; Recommend one or more connections for a given scenario; The principle of encryption to secure data across network connections; IP addressing and the format of an IP address (IPv4 and IPv6); A MAC address is assigned to devices; its use within a network; its format; The principle of a standard to provide rules for areas of computing; Standards allows hardware/software to interact across different manufacturers/producers; The principle of a (communication) protocol as a set of rules for transferring data; That different types of protocols are used for different purposes; The basic principles of each protocol i.e. its purpose and key features; How layers are used in protocols, and the benefits of using layers; for a teaching example, please refer to the 4-layer TCP/IP model. Not required: Understand how Ethernet, Wi-Fi and Bluetooth protocols work; Understand differences between static and dynamic, or public and private IP addresses; Knowledge of individual standards; Knowledge of the names and function of each TCP/IP layer."
+  },
+  {
+    "subject": "J277",
+    "code": "1.3.2.3",
+    "text": "IP addressing and MAC addressing",
+    "topicPath": "1.3.2 Wired and wireless networks, protocols and layers",
+    "assessedOnPaper1": true,
+    "guidance": "Required: Compare benefits and drawbacks of wired versus wireless connection; Recommend one or more connections for a given scenario; The principle of encryption to secure data across network connections; IP addressing and the format of an IP address (IPv4 and IPv6); A MAC address is assigned to devices; its use within a network; its format; The principle of a standard to provide rules for areas of computing; Standards allows hardware/software to interact across different manufacturers/producers; The principle of a (communication) protocol as a set of rules for transferring data; That different types of protocols are used for different purposes; The basic principles of each protocol i.e. its purpose and key features; How layers are used in protocols, and the benefits of using layers; for a teaching example, please refer to the 4-layer TCP/IP model. Not required: Understand how Ethernet, Wi-Fi and Bluetooth protocols work; Understand differences between static and dynamic, or public and private IP addresses; Knowledge of individual standards; Knowledge of the names and function of each TCP/IP layer."
+  },
+  {
+    "subject": "J277",
+    "code": "1.3.2.4",
+    "text": "Standards",
+    "topicPath": "1.3.2 Wired and wireless networks, protocols and layers",
+    "assessedOnPaper1": true,
+    "guidance": "Required: Compare benefits and drawbacks of wired versus wireless connection; Recommend one or more connections for a given scenario; The principle of encryption to secure data across network connections; IP addressing and the format of an IP address (IPv4 and IPv6); A MAC address is assigned to devices; its use within a network; its format; The principle of a standard to provide rules for areas of computing; Standards allows hardware/software to interact across different manufacturers/producers; The principle of a (communication) protocol as a set of rules for transferring data; That different types of protocols are used for different purposes; The basic principles of each protocol i.e. its purpose and key features; How layers are used in protocols, and the benefits of using layers; for a teaching example, please refer to the 4-layer TCP/IP model. Not required: Understand how Ethernet, Wi-Fi and Bluetooth protocols work; Understand differences between static and dynamic, or public and private IP addresses; Knowledge of individual standards; Knowledge of the names and function of each TCP/IP layer."
+  },
+  {
+    "subject": "J277",
+    "code": "1.3.2.5",
+    "text": "Common protocols including: TCP/IP (Transmission Control Protocol/Internet Protocol); HTTP (Hyper Text Transfer Protocol); HTTPS (Hyper Text Transfer Protocol Secure); FTP (File Transfer Protocol); POP (Post Office Protocol); IMAP (Internet Message Access Protocol); SMTP (Simple Mail Transfer Protocol)",
+    "topicPath": "1.3.2 Wired and wireless networks, protocols and layers",
+    "assessedOnPaper1": true,
+    "guidance": "Required: Compare benefits and drawbacks of wired versus wireless connection; Recommend one or more connections for a given scenario; The principle of encryption to secure data across network connections; IP addressing and the format of an IP address (IPv4 and IPv6); A MAC address is assigned to devices; its use within a network; its format; The principle of a standard to provide rules for areas of computing; Standards allows hardware/software to interact across different manufacturers/producers; The principle of a (communication) protocol as a set of rules for transferring data; That different types of protocols are used for different purposes; The basic principles of each protocol i.e. its purpose and key features; How layers are used in protocols, and the benefits of using layers; for a teaching example, please refer to the 4-layer TCP/IP model. Not required: Understand how Ethernet, Wi-Fi and Bluetooth protocols work; Understand differences between static and dynamic, or public and private IP addresses; Knowledge of individual standards; Knowledge of the names and function of each TCP/IP layer."
+  },
+  {
+    "subject": "J277",
+    "code": "1.3.2.6",
+    "text": "The concept of layers",
+    "topicPath": "1.3.2 Wired and wireless networks, protocols and layers",
+    "assessedOnPaper1": true,
+    "guidance": "Required: Compare benefits and drawbacks of wired versus wireless connection; Recommend one or more connections for a given scenario; The principle of encryption to secure data across network connections; IP addressing and the format of an IP address (IPv4 and IPv6); A MAC address is assigned to devices; its use within a network; its format; The principle of a standard to provide rules for areas of computing; Standards allows hardware/software to interact across different manufacturers/producers; The principle of a (communication) protocol as a set of rules for transferring data; That different types of protocols are used for different purposes; The basic principles of each protocol i.e. its purpose and key features; How layers are used in protocols, and the benefits of using layers; for a teaching example, please refer to the 4-layer TCP/IP model. Not required: Understand how Ethernet, Wi-Fi and Bluetooth protocols work; Understand differences between static and dynamic, or public and private IP addresses; Knowledge of individual standards; Knowledge of the names and function of each TCP/IP layer."
+  },
+  {
+    "subject": "J277",
+    "code": "1.4.1.1",
+    "text": "Forms of attack: Malware; Social engineering, e.g. phishing, people as the ‘weak point’; Brute-force attacks; Denial of service attacks; Data interception and theft; The concept of SQL injection",
+    "topicPath": "1.4.1 Threats to computer systems and networks",
+    "assessedOnPaper1": true,
+    "guidance": "Required: Threats posed to devices/systems; Knowledge/principles of each form of attack including: How the attack is used; The purpose of the attack."
+  },
+  {
+    "subject": "J277",
+    "code": "1.4.2.1",
+    "text": "Common prevention methods: Penetration testing; Anti-malware software; Firewalls; User access levels; Passwords; Encryption; Physical security",
+    "topicPath": "1.4.2 Identifying and preventing vulnerabilities",
+    "assessedOnPaper1": true,
+    "guidance": "Required: Understanding of how to limit the threats posed in 1.4.1; Understanding of methods to remove vulnerabilities; Knowledge/principles of each prevention method: What each prevention method may limit/prevent; How it limits the attack."
+  },
+  {
+    "subject": "J277",
+    "code": "1.5.1.1",
+    "text": "The purpose and functionality of operating systems: User interface; Memory management and multitasking; Peripheral management and drivers; User management; File management",
+    "topicPath": "1.5.1 Operating systems",
+    "assessedOnPaper1": true,
+    "guidance": "Required: What each function of an operating system does; Features of a user interface; Memory management: The transfer of data between memory; The allocation of memory to applications; How it allows for multitasking; Understand that: Data is transferred between devices and the processor; This process needs to be managed; User management functions, e.g.: Allocation of an account; Access rights; Security, etc.; File management, and the key features, e.g.: Naming; Allocating to folders; Moving files; Saving, etc. Not required: Understanding of paging or segmentation."
+  },
+  {
+    "subject": "J277",
+    "code": "1.5.2.1",
+    "text": "The purpose and functionality of utility software",
+    "topicPath": "1.5.2 Utility software",
+    "assessedOnPaper1": true,
+    "guidance": "Required: Understand that computers often come with utility software, and how this performs housekeeping tasks; Purpose of encryption, defragmentation and data compression software and why it is required; Utility software is needed to perform additional tasks that may not be carried out by an operating system."
+  },
+  {
+    "subject": "J277",
+    "code": "1.5.2.2",
+    "text": "Utility system software: Encryption software; Defragmentation; Data compression",
+    "topicPath": "1.5.2 Utility software",
+    "assessedOnPaper1": true,
+    "guidance": "Required: Understand that computers often come with utility software, and how this performs housekeeping tasks; Purpose of encryption, defragmentation and data compression software and why it is required; Utility software is needed to perform additional tasks that may not be carried out by an operating system."
+  },
+  {
+    "subject": "J277",
+    "code": "1.6.1.1",
+    "text": "Impacts of digital technology on wider society including: Ethical issues; Legal issues; Cultural issues; Environmental issues; Privacy issues",
+    "topicPath": "1.6.1 Ethical, legal, cultural and environmental impact",
+    "assessedOnPaper1": true,
+    "guidance": "Required: Technology introduces ethical, legal, cultural, environmental and privacy issues; Knowledge of a variety of examples of digital technology and how this impacts on society; An ability to discuss the impact of technology based around the issues listed; The purpose of each piece of legislation and the specific actions it allows or prohibits; The need to license software and the purpose of a software licence; Features of open source (providing access to the source code and the ability to change the software); Features of proprietary (no access to the source code, purchased commonly as off-the-shelf); Recommend a type of licence for a given scenario including benefits and drawbacks."
+  },
+  {
+    "subject": "J277",
+    "code": "1.6.1.2",
+    "text": "Legislation relevant to Computer Science: The Data Protection Act 2018; Computer Misuse Act 1990; Copyright Designs and Patents Act 1988; Software licences (i.e. open source and proprietary)",
+    "topicPath": "1.6.1 Ethical, legal, cultural and environmental impact",
+    "assessedOnPaper1": true,
+    "guidance": "Required: Technology introduces ethical, legal, cultural, environmental and privacy issues; Knowledge of a variety of examples of digital technology and how this impacts on society; An ability to discuss the impact of technology based around the issues listed; The purpose of each piece of legislation and the specific actions it allows or prohibits; The need to license software and the purpose of a software licence; Features of open source (providing access to the source code and the ability to change the software); Features of proprietary (no access to the source code, purchased commonly as off-the-shelf); Recommend a type of licence for a given scenario including benefits and drawbacks."
+  },
+  {
+    "subject": "J277",
+    "code": "2.1.1.1",
+    "text": "Principles of computational thinking: Abstraction; Decomposition; Algorithmic thinking",
+    "topicPath": "2.1.1 Computational thinking",
+    "assessedOnPaper1": false,
+    "guidance": "Required: Understanding of these principles and how they are used to define and refine problems."
+  },
+  {
+    "subject": "J277",
+    "code": "2.1.2.1",
+    "text": "Identify the inputs, processes, and outputs for a problem",
+    "topicPath": "2.1.2 Designing, creating and refining algorithms",
+    "assessedOnPaper1": false,
+    "guidance": "Required: Produce simple diagrams to show: The structure of a problem; Subsections and their links to other subsections; Complete, write or refine an algorithm using the techniques listed; Identify syntax/logic errors in code and suggest fixes; Create and use trace tables to follow an algorithm; Use of nesting for selection and iteration."
+  },
+  {
+    "subject": "J277",
+    "code": "2.1.2.2",
+    "text": "Structure diagrams",
+    "topicPath": "2.1.2 Designing, creating and refining algorithms",
+    "assessedOnPaper1": false,
+    "guidance": "Required: Produce simple diagrams to show: The structure of a problem; Subsections and their links to other subsections; Complete, write or refine an algorithm using the techniques listed; Identify syntax/logic errors in code and suggest fixes; Create and use trace tables to follow an algorithm; Use of nesting for selection and iteration."
+  },
+  {
+    "subject": "J277",
+    "code": "2.1.2.3",
+    "text": "Create, interpret, correct, complete, and refine algorithms using: Pseudocode; Flowcharts; Reference language/high-level programming language",
+    "topicPath": "2.1.2 Designing, creating and refining algorithms",
+    "assessedOnPaper1": false,
+    "guidance": "Required: Produce simple diagrams to show: The structure of a problem; Subsections and their links to other subsections; Complete, write or refine an algorithm using the techniques listed; Identify syntax/logic errors in code and suggest fixes; Create and use trace tables to follow an algorithm; Use of nesting for selection and iteration."
+  },
+  {
+    "subject": "J277",
+    "code": "2.1.2.4",
+    "text": "Identify common errors",
+    "topicPath": "2.1.2 Designing, creating and refining algorithms",
+    "assessedOnPaper1": false,
+    "guidance": "Required: Produce simple diagrams to show: The structure of a problem; Subsections and their links to other subsections; Complete, write or refine an algorithm using the techniques listed; Identify syntax/logic errors in code and suggest fixes; Create and use trace tables to follow an algorithm; Use of nesting for selection and iteration."
+  },
+  {
+    "subject": "J277",
+    "code": "2.1.2.5",
+    "text": "Trace tables",
+    "topicPath": "2.1.2 Designing, creating and refining algorithms",
+    "assessedOnPaper1": false,
+    "guidance": "Required: Produce simple diagrams to show: The structure of a problem; Subsections and their links to other subsections; Complete, write or refine an algorithm using the techniques listed; Identify syntax/logic errors in code and suggest fixes; Create and use trace tables to follow an algorithm; Use of nesting for selection and iteration."
+  },
+  {
+    "subject": "J277",
+    "code": "2.1.3.1",
+    "text": "Standard searching algorithms: Binary search; Linear search",
+    "topicPath": "2.1.3 Searching and sorting algorithms",
+    "assessedOnPaper1": false,
+    "guidance": "Required: Understand the main steps of the algorithm and the segments of code in it; Understand any pre-requisites of an algorithm; Apply the algorithm to a data set; Identify an algorithm if given the code, pseudocode or Exam Reference Language for it. Not required: To remember the code, pseudocode or Exam Reference Language for these algorithms."
+  },
+  {
+    "subject": "J277",
+    "code": "2.1.3.2",
+    "text": "Standard sorting algorithms: Bubble sort; Merge sort; Insertion sort",
+    "topicPath": "2.1.3 Searching and sorting algorithms",
+    "assessedOnPaper1": false,
+    "guidance": "Required: Understand the main steps of the algorithm and the segments of code in it; Understand any pre-requisites of an algorithm; Apply the algorithm to a data set; Identify an algorithm if given the code, pseudocode or Exam Reference Language for it. Not required: To remember the code, pseudocode or Exam Reference Language for these algorithms."
+  },
+  {
+    "subject": "J277",
+    "code": "2.2.1.1",
+    "text": "The use of variables, constants, operators, inputs, outputs and assignments",
+    "topicPath": "2.2.1 Programming fundamentals",
+    "assessedOnPaper1": false,
+    "guidance": "Required: Practical use of the techniques in a high-level language within the classroom; Understanding of each technique."
+  },
+  {
+    "subject": "J277",
+    "code": "2.2.1.2",
+    "text": "The use of the three basic programming constructs used to control the flow of a program: Sequence; Selection; Iteration (count- and condition-controlled loops)",
+    "topicPath": "2.2.1 Programming fundamentals",
+    "assessedOnPaper1": false,
+    "guidance": "Required: Practical use of the techniques in a high-level language within the classroom; Understanding of each technique."
+  },
+  {
+    "subject": "J277",
+    "code": "2.2.1.3",
+    "text": "The common arithmetic operators",
+    "topicPath": "2.2.1 Programming fundamentals",
+    "assessedOnPaper1": false,
+    "guidance": "Required: Practical use of the techniques in a high-level language within the classroom; Understanding of each technique."
+  },
+  {
+    "subject": "J277",
+    "code": "2.2.1.4",
+    "text": "The common Boolean operators AND, OR and NOT",
+    "topicPath": "2.2.1 Programming fundamentals",
+    "assessedOnPaper1": false,
+    "guidance": "Required: Practical use of the techniques in a high-level language within the classroom; Understanding of each technique."
+  },
+  {
+    "subject": "J277",
+    "code": "2.2.2.1",
+    "text": "The use of data types: Integer; Real; Boolean; Character and string; Casting",
+    "topicPath": "2.2.2 Data types",
+    "assessedOnPaper1": false,
+    "guidance": "Required: Practical use of the data types in a high-level language within the classroom; Ability to choose suitable data types for data in a given scenario; Understand that data types may be temporarily changed through casting, and where this may be useful."
+  },
+  {
+    "subject": "J277",
+    "code": "2.2.3.1",
+    "text": "The use of basic string manipulation",
+    "topicPath": "2.2.3 Additional programming techniques",
+    "assessedOnPaper1": false,
+    "guidance": "Required: Practical use of the additional programming techniques in a high-level language within the classroom; Ability to manipulate strings, including: Concatenation; Slicing; Arrays as fixed length or static structures; Use of 2D arrays to emulate database tables of a collection of fields, and records; The use of functions; The use of procedures; Where to use functions and procedures effectively; The use of the following within functions and procedures: local variables/constants; global variables/constants; arrays (passing and returning); SQL commands: SELECT; FROM; WHERE; Be able to create and use random numbers in a program."
+  },
+  {
+    "subject": "J277",
+    "code": "2.2.3.2",
+    "text": "The use of basic file handling operations: Open; Read; Write; Close",
+    "topicPath": "2.2.3 Additional programming techniques",
+    "assessedOnPaper1": false,
+    "guidance": "Required: Practical use of the additional programming techniques in a high-level language within the classroom; Ability to manipulate strings, including: Concatenation; Slicing; Arrays as fixed length or static structures; Use of 2D arrays to emulate database tables of a collection of fields, and records; The use of functions; The use of procedures; Where to use functions and procedures effectively; The use of the following within functions and procedures: local variables/constants; global variables/constants; arrays (passing and returning); SQL commands: SELECT; FROM; WHERE; Be able to create and use random numbers in a program."
+  },
+  {
+    "subject": "J277",
+    "code": "2.2.3.3",
+    "text": "The use of records to store data",
+    "topicPath": "2.2.3 Additional programming techniques",
+    "assessedOnPaper1": false,
+    "guidance": "Required: Practical use of the additional programming techniques in a high-level language within the classroom; Ability to manipulate strings, including: Concatenation; Slicing; Arrays as fixed length or static structures; Use of 2D arrays to emulate database tables of a collection of fields, and records; The use of functions; The use of procedures; Where to use functions and procedures effectively; The use of the following within functions and procedures: local variables/constants; global variables/constants; arrays (passing and returning); SQL commands: SELECT; FROM; WHERE; Be able to create and use random numbers in a program."
+  },
+  {
+    "subject": "J277",
+    "code": "2.2.3.4",
+    "text": "The use of SQL to search for data",
+    "topicPath": "2.2.3 Additional programming techniques",
+    "assessedOnPaper1": false,
+    "guidance": "Required: Practical use of the additional programming techniques in a high-level language within the classroom; Ability to manipulate strings, including: Concatenation; Slicing; Arrays as fixed length or static structures; Use of 2D arrays to emulate database tables of a collection of fields, and records; The use of functions; The use of procedures; Where to use functions and procedures effectively; The use of the following within functions and procedures: local variables/constants; global variables/constants; arrays (passing and returning); SQL commands: SELECT; FROM; WHERE; Be able to create and use random numbers in a program."
+  },
+  {
+    "subject": "J277",
+    "code": "2.2.3.5",
+    "text": "The use of arrays (or equivalent) when solving problems, including both one-dimensional (1D) and two-dimensional arrays (2D)",
+    "topicPath": "2.2.3 Additional programming techniques",
+    "assessedOnPaper1": false,
+    "guidance": "Required: Practical use of the additional programming techniques in a high-level language within the classroom; Ability to manipulate strings, including: Concatenation; Slicing; Arrays as fixed length or static structures; Use of 2D arrays to emulate database tables of a collection of fields, and records; The use of functions; The use of procedures; Where to use functions and procedures effectively; The use of the following within functions and procedures: local variables/constants; global variables/constants; arrays (passing and returning); SQL commands: SELECT; FROM; WHERE; Be able to create and use random numbers in a program."
+  },
+  {
+    "subject": "J277",
+    "code": "2.2.3.6",
+    "text": "How to use sub programs (functions and procedures) to produce structured code",
+    "topicPath": "2.2.3 Additional programming techniques",
+    "assessedOnPaper1": false,
+    "guidance": "Required: Practical use of the additional programming techniques in a high-level language within the classroom; Ability to manipulate strings, including: Concatenation; Slicing; Arrays as fixed length or static structures; Use of 2D arrays to emulate database tables of a collection of fields, and records; The use of functions; The use of procedures; Where to use functions and procedures effectively; The use of the following within functions and procedures: local variables/constants; global variables/constants; arrays (passing and returning); SQL commands: SELECT; FROM; WHERE; Be able to create and use random numbers in a program."
+  },
+  {
+    "subject": "J277",
+    "code": "2.2.3.7",
+    "text": "Random number generation",
+    "topicPath": "2.2.3 Additional programming techniques",
+    "assessedOnPaper1": false,
+    "guidance": "Required: Practical use of the additional programming techniques in a high-level language within the classroom; Ability to manipulate strings, including: Concatenation; Slicing; Arrays as fixed length or static structures; Use of 2D arrays to emulate database tables of a collection of fields, and records; The use of functions; The use of procedures; Where to use functions and procedures effectively; The use of the following within functions and procedures: local variables/constants; global variables/constants; arrays (passing and returning); SQL commands: SELECT; FROM; WHERE; Be able to create and use random numbers in a program."
+  },
+  {
+    "subject": "J277",
+    "code": "2.3.1.1",
+    "text": "Defensive design considerations: Anticipating misuse; Authentication",
+    "topicPath": "2.3.1 Defensive design",
+    "assessedOnPaper1": false,
+    "guidance": "Required: Understanding of the issues a programmer should consider to ensure that a program caters for all likely input values; Understanding of how to deal with invalid data in a program; Authentication to confirm the identity of a user; Practical experience of designing input validation and simple authentication (e.g. username and password); Understand why commenting is useful and apply this appropriately."
+  },
+  {
+    "subject": "J277",
+    "code": "2.3.1.2",
+    "text": "Input validation",
+    "topicPath": "2.3.1 Defensive design",
+    "assessedOnPaper1": false,
+    "guidance": "Required: Understanding of the issues a programmer should consider to ensure that a program caters for all likely input values; Understanding of how to deal with invalid data in a program; Authentication to confirm the identity of a user; Practical experience of designing input validation and simple authentication (e.g. username and password); Understand why commenting is useful and apply this appropriately."
+  },
+  {
+    "subject": "J277",
+    "code": "2.3.1.3",
+    "text": "Maintainability: Use of sub programs; Naming conventions; Indentation; Commenting",
+    "topicPath": "2.3.1 Defensive design",
+    "assessedOnPaper1": false,
+    "guidance": "Required: Understanding of the issues a programmer should consider to ensure that a program caters for all likely input values; Understanding of how to deal with invalid data in a program; Authentication to confirm the identity of a user; Practical experience of designing input validation and simple authentication (e.g. username and password); Understand why commenting is useful and apply this appropriately."
+  },
+  {
+    "subject": "J277",
+    "code": "2.3.2.1",
+    "text": "The purpose of testing",
+    "topicPath": "2.3.2 Testing",
+    "assessedOnPaper1": false,
+    "guidance": "Required: The difference between testing modules of a program during development and testing the program at the end of production; Syntax errors as errors which break the grammatical rules of the programming language and stop it from being run/translated; Logic errors as errors which produce unexpected output; Normal test data as data which should be accepted by a program without causing errors; Boundary test data as data of the correct type which is on the very edge of being valid; Invalid test data as data of the correct data type which should be rejected by a computer system; Erroneous test data as data of the incorrect data type which should be rejected by a computer system; Ability to identify suitable test data for a given scenario; Ability to create/complete a test plan."
+  },
+  {
+    "subject": "J277",
+    "code": "2.3.2.2",
+    "text": "Types of testing: Iterative; Final/terminal",
+    "topicPath": "2.3.2 Testing",
+    "assessedOnPaper1": false,
+    "guidance": "Required: The difference between testing modules of a program during development and testing the program at the end of production; Syntax errors as errors which break the grammatical rules of the programming language and stop it from being run/translated; Logic errors as errors which produce unexpected output; Normal test data as data which should be accepted by a program without causing errors; Boundary test data as data of the correct type which is on the very edge of being valid; Invalid test data as data of the correct data type which should be rejected by a computer system; Erroneous test data as data of the incorrect data type which should be rejected by a computer system; Ability to identify suitable test data for a given scenario; Ability to create/complete a test plan."
+  },
+  {
+    "subject": "J277",
+    "code": "2.3.2.3",
+    "text": "Identify syntax and logic errors",
+    "topicPath": "2.3.2 Testing",
+    "assessedOnPaper1": false,
+    "guidance": "Required: The difference between testing modules of a program during development and testing the program at the end of production; Syntax errors as errors which break the grammatical rules of the programming language and stop it from being run/translated; Logic errors as errors which produce unexpected output; Normal test data as data which should be accepted by a program without causing errors; Boundary test data as data of the correct type which is on the very edge of being valid; Invalid test data as data of the correct data type which should be rejected by a computer system; Erroneous test data as data of the incorrect data type which should be rejected by a computer system; Ability to identify suitable test data for a given scenario; Ability to create/complete a test plan."
+  },
+  {
+    "subject": "J277",
+    "code": "2.3.2.4",
+    "text": "Selecting and using suitable test data: Normal; Boundary; Invalid/Erroneous",
+    "topicPath": "2.3.2 Testing",
+    "assessedOnPaper1": false,
+    "guidance": "Required: The difference between testing modules of a program during development and testing the program at the end of production; Syntax errors as errors which break the grammatical rules of the programming language and stop it from being run/translated; Logic errors as errors which produce unexpected output; Normal test data as data which should be accepted by a program without causing errors; Boundary test data as data of the correct type which is on the very edge of being valid; Invalid test data as data of the correct data type which should be rejected by a computer system; Erroneous test data as data of the incorrect data type which should be rejected by a computer system; Ability to identify suitable test data for a given scenario; Ability to create/complete a test plan."
+  },
+  {
+    "subject": "J277",
+    "code": "2.3.2.5",
+    "text": "Refining algorithms",
+    "topicPath": "2.3.2 Testing",
+    "assessedOnPaper1": false,
+    "guidance": "Required: The difference between testing modules of a program during development and testing the program at the end of production; Syntax errors as errors which break the grammatical rules of the programming language and stop it from being run/translated; Logic errors as errors which produce unexpected output; Normal test data as data which should be accepted by a program without causing errors; Boundary test data as data of the correct type which is on the very edge of being valid; Invalid test data as data of the correct data type which should be rejected by a computer system; Erroneous test data as data of the incorrect data type which should be rejected by a computer system; Ability to identify suitable test data for a given scenario; Ability to create/complete a test plan."
+  },
+  {
+    "subject": "J277",
+    "code": "2.4.1.1",
+    "text": "Simple logic diagrams using the operators AND, OR and NOT",
+    "topicPath": "2.4.1 Boolean logic",
+    "assessedOnPaper1": false,
+    "guidance": "Required: Knowledge of the truth tables for each logic gate; Recognition of each gate symbol; Understanding of how to create, complete or edit logic diagrams and truth tables for given scenarios; Ability to work with more than one gate in a logic diagram. Alternatives: Use of other valid notation will be accepted within the examination, e.g. Using T/F for 1/0, or V for OR, etc."
+  },
+  {
+    "subject": "J277",
+    "code": "2.4.1.2",
+    "text": "Truth tables",
+    "topicPath": "2.4.1 Boolean logic",
+    "assessedOnPaper1": false,
+    "guidance": "Required: Knowledge of the truth tables for each logic gate; Recognition of each gate symbol; Understanding of how to create, complete or edit logic diagrams and truth tables for given scenarios; Ability to work with more than one gate in a logic diagram. Alternatives: Use of other valid notation will be accepted within the examination, e.g. Using T/F for 1/0, or V for OR, etc."
+  },
+  {
+    "subject": "J277",
+    "code": "2.4.1.3",
+    "text": "Combining Boolean operators using AND, OR and NOT",
+    "topicPath": "2.4.1 Boolean logic",
+    "assessedOnPaper1": false,
+    "guidance": "Required: Knowledge of the truth tables for each logic gate; Recognition of each gate symbol; Understanding of how to create, complete or edit logic diagrams and truth tables for given scenarios; Ability to work with more than one gate in a logic diagram. Alternatives: Use of other valid notation will be accepted within the examination, e.g. Using T/F for 1/0, or V for OR, etc."
+  },
+  {
+    "subject": "J277",
+    "code": "2.4.1.4",
+    "text": "Applying logical operators in truth tables to solve problems",
+    "topicPath": "2.4.1 Boolean logic",
+    "assessedOnPaper1": false,
+    "guidance": "Required: Knowledge of the truth tables for each logic gate; Recognition of each gate symbol; Understanding of how to create, complete or edit logic diagrams and truth tables for given scenarios; Ability to work with more than one gate in a logic diagram. Alternatives: Use of other valid notation will be accepted within the examination, e.g. Using T/F for 1/0, or V for OR, etc."
+  },
+  {
+    "subject": "J277",
+    "code": "2.5.1.1",
+    "text": "Characteristics and purpose of different levels of programming language: High-level languages; Low-level languages",
+    "topicPath": "2.5.1 Languages",
+    "assessedOnPaper1": false,
+    "guidance": "Required: The differences between high-level and low-level programming languages; The need for translators; The differences, benefits and drawbacks of using a compiler or an interpreter. Not required: Understanding of assemblers."
+  },
+  {
+    "subject": "J277",
+    "code": "2.5.1.2",
+    "text": "The purpose of translators",
+    "topicPath": "2.5.1 Languages",
+    "assessedOnPaper1": false,
+    "guidance": "Required: The differences between high-level and low-level programming languages; The need for translators; The differences, benefits and drawbacks of using a compiler or an interpreter. Not required: Understanding of assemblers."
+  },
+  {
+    "subject": "J277",
+    "code": "2.5.1.3",
+    "text": "The characteristics of a compiler and an interpreter",
+    "topicPath": "2.5.1 Languages",
+    "assessedOnPaper1": false,
+    "guidance": "Required: The differences between high-level and low-level programming languages; The need for translators; The differences, benefits and drawbacks of using a compiler or an interpreter. Not required: Understanding of assemblers."
+  },
+  {
+    "subject": "J277",
+    "code": "2.5.2.1",
+    "text": "Common tools and facilities available in an Integrated Development Environment (IDE): Editors; Error diagnostics; Run-time environment; Translators",
+    "topicPath": "2.5.2 The Integrated Development Environment (IDE)",
+    "assessedOnPaper1": false,
+    "guidance": "Required: Knowledge of the tools that an IDE provides; How each of the tools and facilities listed can be used to help a programmer develop a program; Practical experience of using a range of these tools within at least one IDE."
+  }
+]
