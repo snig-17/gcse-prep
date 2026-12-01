@@ -335,6 +335,33 @@ describe("item 7 and 8 survive a lost response: notices come back with the draft
     for (const d of await (await api("/api/pending")).json<any[]>()) await postJson(`/api/pending/${d.id}/reject`, {});
     expect(await (await api("/api/pending/notices")).json()).toEqual([]);
   });
+  // ---- IMPORTANT (open finding 4): the questionType doubt must reach her card and survive ----
+  it("a question whose type the model contradicts is warned about, in the response and after a reload", async () => {
+    const { captureId, codes } = await seededCapture();
+    // A 16-marker the model labelled `short`, with 16 per-mark points AND level descriptors: the
+    // bands are refused, and before the fix that was the end of it - 16 invented tick boxes and
+    // no sign to her.
+    mockDiagnosis([
+      {
+        number: "6", marksAvailable: 16, marksAwarded: 9, questionType: "short", statementCodes: [codes[0]],
+        markPoints: Array.from({ length: 16 }, (_, i) => ({ text: `invented ${i + 1}`, statementCode: codes[0], errorCategory: "spag" })),
+        levels: [{ level: 1, marksFrom: 1, marksTo: 8, text: "SECRET-DESCRIPTOR describes" }, { level: 2, marksFrom: 9, marksTo: 16, text: "SECRET-DESCRIPTOR judges" }],
+      },
+    ]);
+    const body = await (await process(captureId)).json<any>();
+    expect(body.questionTypeDoubts).toEqual([
+      { number: "6", marksAvailable: 16, questionType: "short", kind: "bands_on_non_levels" },
+    ]);
+    // and it is stored with the capture, so a tab that was backgrounded mid-marking still shows it
+    const raw = await (await api("/api/pending/notices")).text();
+    expect(JSON.parse(raw)[0].questionTypeDoubts).toEqual(body.questionTypeDoubts);
+    expect(raw).not.toContain("SECRET-DESCRIPTOR"); // numbers and shapes only, as every notice is
+    // the refusal stands: a levels-labelled draft never gets both, and this one kept no bands
+    const [d] = await (await api("/api/pending")).json<any[]>();
+    expect(d.levels).toEqual([]);
+    expect(d.markPoints).toHaveLength(16);
+  });
+
   it("a capture with nothing to warn about still lists, with empty warnings", async () => {
     const { captureId, codes } = await seededCapture();
     // exactly the paper's 110 marks in one question
@@ -343,6 +370,7 @@ describe("item 7 and 8 survive a lost response: notices come back with the draft
     const [n] = await (await api("/api/pending/notices")).json<any[]>();
     expect(n.totalMarksMismatch).toBeUndefined();
     expect(n.skippedQuestions).toEqual([]);
+    expect(n.questionTypeDoubts).toEqual([]);
   });
 });
 

@@ -89,6 +89,43 @@ describe("rules 7 and 8: totalMarksMismatch and skippedQuestions reach her", () 
   it("unmapped questions are listed and escaped", () => {
     expect(noticesHtml({ pendingIds: [], unmappedQuestions: ["3<b>"], skippedQuestions: [] })).toContain("3&lt;b&gt;");
   });
+
+  // ---- IMPORTANT (open finding 4): the unverified questionType label must leave a mark ----
+  // `questionType` decides whether an answer gets a level picker or `marksAvailable` tick boxes,
+  // and nothing cross-checks it. Where the model's own output contradicts its label she is told,
+  // because the alternative is 16 invented tick boxes with no sign to her.
+  it("a question whose type the model contradicts raises a notice on the card", () => {
+    const n = captureNotices({
+      pendingIds: [1], unmappedQuestions: [], skippedQuestions: [],
+      questionTypeDoubts: [{ number: "6", marksAvailable: 16, questionType: "short", kind: "bands_on_non_levels" }],
+    });
+    expect(n).toHaveLength(1);
+    expect(n[0].kind).toBe("question-type");
+    expect(n[0].html).toMatch(/Question 6 \(16 marks\)/);
+    expect(n[0].html).toMatch(/level descriptors/);
+    expect(n[0].html).toMatch(/invented wording/);
+    expect(n[0].html).toMatch(/teacher/);
+  });
+
+  it("a long answer with per-mark points and no bands raises one too, and both reach the HTML", () => {
+    const result = {
+      pendingIds: [1], unmappedQuestions: [], skippedQuestions: [],
+      questionTypeDoubts: [
+        { number: "5", marksAvailable: 6, questionType: "short", kind: "points_without_bands" },
+        { number: "6<b>", marksAvailable: 16, questionType: "calculation", kind: "bands_on_non_levels" },
+      ],
+    };
+    expect(captureNotices(result)).toHaveLength(2);
+    const html = noticesHtml(result);
+    expect(html).toMatch(/usually marked by levels/);
+    expect(html).toContain("6&lt;b&gt;"); // model-supplied number, escaped like every other
+    expect((html.match(/class="notice question-type"/g) ?? [])).toHaveLength(2);
+  });
+
+  it("a capture with no doubts raises none, and an older result without the field is fine", () => {
+    expect(captureNotices({ pendingIds: [1], unmappedQuestions: [], skippedQuestions: [], questionTypeDoubts: [] })).toEqual([]);
+    expect(captureNotices({ pendingIds: [1], unmappedQuestions: [], skippedQuestions: [] })).toEqual([]);
+  });
 });
 
 describe("rule 5 and 10: coverage wording", () => {

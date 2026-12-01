@@ -11,7 +11,7 @@
 //    for R2, for logs, for every other table and for anything near git. Question text is never asked for.
 //  - If anything fails after the claim, the capture is marked 'failed' and the uploaded file is
 //    left in R2, so she never has to re-upload because our side broke.
-import { diagnosePaper, type DiagnosisResult, type MarkingEnv, type QuestionDiagnosis } from "../marking/claude";
+import { diagnosePaper, type DiagnosisResult, type MarkingEnv, type QuestionDiagnosis, type QuestionTypeDoubt } from "../marking/claude";
 import type { SpecStatement } from "../marking/schema";
 import { recordAttempt, ValidationError, type AttemptInput } from "../db/attempts";
 import { seedErrorCategories } from "../../seed/seed";
@@ -61,6 +61,12 @@ export type CaptureResult = {
    * show up in totalMarksMismatch). `shape` describes length and character mix, never the text.
    */
   skippedQuestions: { position: number; shape: string }[];
+  /**
+   * Questions whose `questionType` the model's own output contradicts (marking/schema.ts). The
+   * label is unverified and is the sole gate on whether an answer gets a level picker or
+   * `marksAvailable` tick boxes, so the doubt is surfaced rather than dropped.
+   */
+  questionTypeDoubts: QuestionTypeDoubt[];
 };
 
 // The number is model output and IS persisted, so it is held to the shape of a printed number.
@@ -128,6 +134,7 @@ export async function processCapture(
           ...(result.totalMarksMismatch ? { totalMarksMismatch: result.totalMarksMismatch } : {}),
           unmappedQuestions: result.unmappedQuestions,
           skippedQuestions: result.skippedQuestions,
+          questionTypeDoubts: result.questionTypeDoubts,
         }),
         captureId,
         claimedAt,
@@ -232,11 +239,14 @@ async function run(env: CaptureEnv, captureId: number, claimedAt: string, r2Key:
     );
   }
 
+  const usableNumbers = new Set(usable.map((q) => q.number));
   return {
     pendingIds,
     ...(diagnosis.totalMarksMismatch ? { totalMarksMismatch: diagnosis.totalMarksMismatch } : {}),
     unmappedQuestions: usable.filter((q) => q.unmapped).map((q) => q.number),
     skippedQuestions,
+    // Only for questions that became drafts: a skipped question has no card to warn her on.
+    questionTypeDoubts: diagnosis.questionTypeDoubts.filter((d) => usableNumbers.has(d.number)),
   };
 }
 

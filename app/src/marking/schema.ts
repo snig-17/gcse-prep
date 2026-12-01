@@ -75,11 +75,42 @@ export type QuestionDiagnosis = {
   unmapped: boolean;
 };
 
+/**
+ * Marks at or above which a question is normally marked by LEVELS (a science 6-marker, the J277
+ * 8-marker, a History 16-marker). Not a rule the mark schemes guarantee - some long questions
+ * really do have per-mark points - which is why crossing it raises a notice for her and never a
+ * refusal or a relabelling.
+ */
+export const LEVELS_LIKELY_MARKS = 6;
+
+/**
+ * A sign that `questionType` may be wrong. Nothing cross-checks that label - it is the model's own
+ * word - and since design 7.2a it is the SOLE gate on a Critical: a History 16-marker the model
+ * labels `short` gets 16 invented tick boxes. The two signs we can see are both the model
+ * contradicting its own label, and they used to be dropped in silence (claude.ts dropped the bands,
+ * db/attempts.ts refused them). The refusal stays; the SIGNAL now reaches her card.
+ *
+ * `bands_on_non_levels`: bands came back for a question labelled short or calculation.
+ * `points_without_bands`: a question of LEVELS_LIKELY_MARKS marks or more came back as a per-mark
+ * tick list with no bands at all.
+ *
+ * Numbers and shapes only, as every notice is: no question text, no mark-scheme text.
+ */
+export type QuestionTypeDoubt = {
+  number: string;
+  marksAvailable: number;
+  /** The model's own label for the question. */
+  questionType: QuestionType;
+  kind: "bands_on_non_levels" | "points_without_bands";
+};
+
 export type DiagnosisResult = {
   questions: QuestionDiagnosis[];
   cacheReadTokens: number;
   /** Present only when expectedTotalMarks was given and the marks did not sum to it: a question was likely omitted. */
   totalMarksMismatch?: { expected: number; actual: number };
+  /** Questions whose `questionType` the model's own output contradicts. Empty when there are none. */
+  questionTypeDoubts: QuestionTypeDoubt[];
 };
 
 export type SpecStatement = {

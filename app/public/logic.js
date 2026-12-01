@@ -253,6 +253,20 @@ export function captureNotices(result) {
       html: `<strong>Not matched to the specification:</strong> ${unmapped.map(esc).join(", ")}. They have drafts, but they will not count towards coverage.`,
     });
   }
+  // How a question was marked rests on `questionType`, which is the model's own label and is
+  // cross-checked by nothing: a 16-marker labelled `short` gets 16 tick boxes against wording the
+  // model had to invent, which is the Critical design 7.2a exists to stop. Where the model's own
+  // output contradicts its label, say so on the card instead of dropping the one signal there is.
+  for (const d of result?.questionTypeDoubts ?? []) {
+    const q = `Question ${esc(d.number)} (${esc(d.marksAvailable)} marks)`;
+    out.push({
+      kind: "question-type",
+      html:
+        d.kind === "bands_on_non_levels"
+          ? `<strong>Check how ${q} is marked.</strong> It came back marked point by point, but with level descriptors attached as well — which it should not have if it is really a points question. Those descriptors were not used. If its mark scheme has levels, the tick list below is invented wording: reject that draft and take the answer to your teacher.`
+          : `<strong>Check how ${q} is marked.</strong> It came back as a list of points, one per mark, with no level descriptors. A question this long is usually marked by levels instead. Open its mark scheme: if it has levels and not points, the tick list below is invented wording, so reject that draft and take the answer to your teacher.`,
+    });
+  }
   return out;
 }
 

@@ -3,14 +3,16 @@ import { buildMessages, buildSystem } from "./prompt";
 import {
   DIAGNOSIS_SCHEMA,
   ERROR_CATEGORY_KEYS,
+  LEVELS_LIKELY_MARKS,
   QUESTION_TYPES,
   type DiagnosisResult,
   type PaperDiagnosisInput,
   type QuestionDiagnosis,
+  type QuestionTypeDoubt,
   type RawQuestion,
 } from "./schema";
 
-export type { DiagnosisResult, PaperDiagnosisInput, QuestionDiagnosis } from "./schema";
+export type { DiagnosisResult, PaperDiagnosisInput, QuestionDiagnosis, QuestionTypeDoubt } from "./schema";
 
 export interface MarkingEnv {
   ANTHROPIC_API_KEY: string;
@@ -57,13 +59,49 @@ export async function diagnosePaper(env: MarkingEnv, input: PaperDiagnosisInput)
   }
 
   const questions = validate(parsed.questions, new Set(input.statements.map((s) => s.code)));
-  const result: DiagnosisResult = { questions, cacheReadTokens: res.usage?.cache_read_input_tokens ?? 0 };
+  const result: DiagnosisResult = {
+    questions,
+    cacheReadTokens: res.usage?.cache_read_input_tokens ?? 0,
+    // `questionType` is the model's own label and nothing cross-checks it, so where its own
+    // output contradicts the label she is told. Derived from the RAW questions, because validate
+    // drops the contradicting bands.
+    questionTypeDoubts: questionTypeDoubts(parsed.questions ?? [], questions),
+  };
   // A flag, not a throw: the student can still confirm what was found.
   if (input.expectedTotalMarks !== undefined) {
     const actual = questions.reduce((n, q) => n + q.marksAvailable, 0);
     if (actual !== input.expectedTotalMarks) result.totalMarksMismatch = { expected: input.expectedTotalMarks, actual };
   }
   return result;
+}
+
+/**
+ * Where the model's output contradicts its own `questionType`. One entry per such question, in
+ * the order they came back.
+ *
+ * Why this exists: since design 7.2a, `questionType` alone decides whether an answer gets a level
+ * picker or `marksAvailable` tick boxes, and nothing verifies it. A 16-marker labelled `short`
+ * gets 16 invented tick boxes again - the Critical the last wave fixed - with no sign to her. The
+ * two contradictions we can see are therefore surfaced on her card. We do NOT relabel the
+ * question: the model's own label is no more trustworthy than the evidence against it, and
+ * guessing which to believe would be the same mistake with the sign reversed. The validated
+ * questions are passed in so the counts match what was actually kept.
+ */
+function questionTypeDoubts(raw: RawQuestion[], kept: QuestionDiagnosis[]): QuestionTypeDoubt[] {
+  const byNumber = new Map(kept.map((q) => [q.number, q]));
+  const out: QuestionTypeDoubt[] = [];
+  for (const r of raw) {
+    const q = typeof r?.number === "string" ? byNumber.get(r.number) : undefined;
+    if (!q || q.questionType === "extended_levels") continue;
+    const rawBands = Array.isArray(r.levels) ? r.levels.length : 0;
+    if (rawBands > 0) {
+      // The one corroborating signal that the label is wrong, previously dropped in silence.
+      out.push({ number: q.number, marksAvailable: q.marksAvailable, questionType: q.questionType, kind: "bands_on_non_levels" });
+    } else if (q.marksAvailable >= LEVELS_LIKELY_MARKS && q.markPoints.length > 0) {
+      out.push({ number: q.number, marksAvailable: q.marksAvailable, questionType: q.questionType, kind: "points_without_bands" });
+    }
+  }
+  return out;
 }
 
 function validate(raw: RawQuestion[] | undefined, spine: Set<string>): QuestionDiagnosis[] {

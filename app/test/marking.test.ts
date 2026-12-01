@@ -433,3 +433,75 @@ describe("the diagnosis premise: an UNMARKED script (design 7.6)", () => {
     expect(text).toMatch(/against the mark scheme supplied/i);
   });
 });
+
+// ---- IMPORTANT (open finding 4): the levels protection hangs on an unverified model label ----
+// `questionType` is the model's own word and nothing cross-checks it, yet since design 7.2a it is
+// the SOLE gate on a Critical: a History 16-marker the model labels `short` gets 16 invented tick
+// boxes again. And when the model DOES return bands for a question it labelled non-levels, those
+// bands - the one corroborating signal that the label is wrong - were dropped in silence. Keep the
+// refusal; raise the signal.
+describe("a questionType the model's own output contradicts is surfaced, not dropped", () => {
+  const bands = (n: number) => [
+    { level: 1, marksFrom: 1, marksTo: Math.floor(n / 2), text: "describes" },
+    { level: 2, marksFrom: Math.floor(n / 2) + 1, marksTo: n, text: "judges" },
+  ];
+  const points = (n: number, code = "1.1.1") =>
+    Array.from({ length: n }, (_, i) => ({ text: `point ${i + 1}`, statementCode: code, errorCategory: "spag" }));
+
+  it("raises a doubt when bands come back for a question labelled short, and still drops them", async () => {
+    mockFetch(validResponse({}, [
+      { number: "6", marksAvailable: 16, marksAwarded: 9, questionType: "short", markPoints: points(16), levels: bands(16) } as any,
+    ]));
+    const r = await diagnosePaper(env, aPaper());
+    expect(r.questions[0].levels).toEqual([]); // the refusal stays
+    expect(r.questionTypeDoubts).toEqual([
+      { number: "6", marksAvailable: 16, questionType: "short", kind: "bands_on_non_levels" },
+    ]);
+  });
+
+  it("raises a doubt when a long answer comes back as per-mark points with no bands", async () => {
+    for (const marks of [6, 8, 16]) {
+      mockFetch(validResponse({}, [
+        { number: "6", marksAvailable: marks, marksAwarded: 3, questionType: "short", markPoints: points(marks) } as any,
+      ]));
+      const r = await diagnosePaper(env, aPaper());
+      expect(r.questionTypeDoubts, `${marks} marks`).toEqual([
+        { number: "6", marksAvailable: marks, questionType: "short", kind: "points_without_bands" },
+      ]);
+    }
+  });
+
+  it("stays quiet where there is nothing to doubt", async () => {
+    // a short 4-marker with 4 points, a calculation, and a properly labelled levels answer
+    mockFetch(validResponse({}, [
+      { number: "1", marksAvailable: 4, marksAwarded: 4, questionType: "short", markPoints: points(4) } as any,
+      { number: "2", marksAvailable: 5, marksAwarded: 5, questionType: "calculation", markPoints: points(5) } as any,
+      { number: "6", marksAvailable: 16, marksAwarded: 9, questionType: "extended_levels", levels: bands(16) } as any,
+    ]));
+    expect((await diagnosePaper(env, aPaper())).questionTypeDoubts).toEqual([]);
+  });
+
+  it("does not relabel the question: the model's label is what was recorded, doubt and all", async () => {
+    mockFetch(validResponse({}, [
+      { number: "6", marksAvailable: 16, marksAwarded: 9, questionType: "short", markPoints: points(16), levels: bands(16) } as any,
+    ]));
+    const r = await diagnosePaper(env, aPaper());
+    // believing the bands over the label would be the same mistake with the sign reversed
+    expect(r.questions[0].questionType).toBe("short");
+    expect(r.questions[0].markPoints).toHaveLength(16);
+    expect(r.questionTypeDoubts[0].kind).toBe("bands_on_non_levels");
+  });
+
+  it("carries one entry per doubtful question, and no question text", async () => {
+    mockFetch(validResponse({}, [
+      { number: "5", marksAvailable: 6, marksAwarded: 2, questionType: "short", markPoints: points(6) } as any,
+      { number: "6", marksAvailable: 16, marksAwarded: 9, questionType: "calculation", markPoints: points(16), levels: bands(16) } as any,
+    ]));
+    const r = await diagnosePaper(env, aPaper());
+    expect(r.questionTypeDoubts.map((d) => [d.number, d.kind])).toEqual([
+      ["5", "points_without_bands"],
+      ["6", "bands_on_non_levels"],
+    ]);
+    expect(JSON.stringify(r.questionTypeDoubts)).not.toMatch(/point \d|describes|judges|MS-SECRET/);
+  });
+});
