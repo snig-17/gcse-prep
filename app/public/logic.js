@@ -39,12 +39,16 @@ export function scoreFromTicks(ticks) {
 }
 
 /**
- * The confirm payload for a draft, from her ticks. It ALWAYS supplies both `losses` and
- * `statements`: sending `losses: []` alone would leave every statement incorrect (the draft's
- * own statement results are kept when `statements` is omitted), so restoring a statement needs
- * both. Losses are trimmed to the marks she lost; a statement is incorrect only if a kept loss
- * names it. When marks were lost but no loss names a statement we cannot say which one, so none
- * is credited (the same rule the capture pipeline applies to its own drafts).
+ * The confirm payload for a draft, from her ticks. Tick identity decides the losses: each point she
+ * did NOT tick is a lost mark on the statement that point tests, with that point's error category.
+ * (The AI's own loss list is not consulted: it is hidden from her until she has committed, and her
+ * ticks, not its guess, say where marks went.)
+ *
+ * It ALWAYS supplies both `losses` and `statements`: sending `losses: []` alone would leave every
+ * statement incorrect (the draft's own statement results are kept when `statements` is omitted), so
+ * restoring a statement needs both. A statement is incorrect only if a loss names it. When marks were
+ * lost but no missed point names a statement we cannot say which one, so none is credited (the same
+ * rule the capture pipeline applies to its own drafts).
  */
 export function buildConfirmEdits(draft, ticks) {
   if (!Array.isArray(ticks) || ticks.length !== draft.marksAvailable) {
@@ -52,7 +56,14 @@ export function buildConfirmEdits(draft, ticks) {
   }
   const marksAwarded = scoreFromTicks(ticks);
   const lost = draft.marksAvailable - marksAwarded;
-  const losses = (draft.losses ?? []).slice(0, lost).map((l) => ({ statementId: l.statementId, errorCategory: l.errorCategory }));
+  const points = draft.markPoints ?? [];
+  const losses = [];
+  ticks.forEach((t, i) => {
+    const p = points[i];
+    if (t !== true && p && p.statementId != null && p.errorCategory) {
+      losses.push({ statementId: p.statementId, errorCategory: p.errorCategory });
+    }
+  });
   const lossIds = new Set(losses.map((l) => l.statementId));
   const unattributed = lost > 0 && losses.length === 0;
   const statements = (draft.statements ?? []).map((s) => ({
@@ -62,9 +73,33 @@ export function buildConfirmEdits(draft, ticks) {
   return { marksAwarded, losses, statements };
 }
 
-/** One card per pending draft. `labels` maps statementId -> { code, text }. No score input exists here. */
-/** @param {any} draft @param {Record<string, any>} [labels] */
-export function draftCardHtml(draft, labels = {}) {
+/**
+ * One card per pending draft: the mark points, with the mark scheme's own wording, to tick. It
+ * deliberately says NOTHING of the AI's reading or its loss list: seeing the model's number first
+ * invites her to copy it, which would contaminate the self-versus-AI gap that calibration measures.
+ * Those appear only after she commits (draftRevealHtml). No score input exists here.
+ * @param {any} draft
+ */
+export function draftCardHtml(draft) {
+  const points = Array.from({ length: draft.marksAvailable }, (_, i) => {
+    const p = (draft.markPoints ?? [])[i];
+    const label = p && p.text ? esc(p.text) : `Mark point ${i + 1} <span class="muted">(wording not available)</span>`;
+    return `<label class="point"><input type="checkbox" class="tick" data-draft="${esc(draft.id)}" data-i="${i}"> <span>${label}</span></label>`;
+  }).join("");
+  return `<article class="draft" data-draft="${esc(draft.id)}" data-marks="${esc(draft.marksAvailable)}">
+  <header><h3>Question ${esc(draft.questionNumber)}</h3><span class="muted">${esc(draft.marksAvailable)} marks</span></header>
+  <p class="hint">Tick each point that your answer actually made. Read your own answer against each one.</p>
+  <div class="points">${points}</div>
+  <p class="computed" aria-live="polite">You wrote <strong class="written">0</strong> of ${esc(draft.marksAvailable)} points</p>
+  <div class="reveal"></div>
+  <div class="actions"><button type="button" class="commit" data-draft="${esc(draft.id)}">Lock my ticks and compare</button>
+  <button type="button" class="reject secondary" data-draft="${esc(draft.id)}">Reject draft</button></div>
+</article>`;
+}
+
+/** Shown only after she has locked her ticks. `labels` maps statementId -> { code, text }. */
+export function draftRevealHtml(draft, ticks, labels = {}) {
+  const mine = scoreFromTicks(ticks);
   const lost = (draft.losses ?? [])
     .map((l) => {
       const st = labels[l.statementId];
@@ -72,19 +107,11 @@ export function draftCardHtml(draft, labels = {}) {
       return `<li>${what} <span class="tag">${esc(humanise(l.errorCategory))}</span></li>`;
     })
     .join("");
-  const points = Array.from({ length: draft.marksAvailable }, (_, i) =>
-    `<label class="point"><input type="checkbox" class="tick" data-draft="${esc(draft.id)}" data-i="${i}"> <span>Mark point ${i + 1}</span></label>`,
-  ).join("");
-  return `<article class="draft" data-draft="${esc(draft.id)}" data-marks="${esc(draft.marksAvailable)}">
-  <header><h3>Question ${esc(draft.questionNumber)}</h3><span class="muted">${esc(draft.marksAvailable)} marks</span></header>
-  <p class="hint">Tick each mark point in the mark scheme that your answer actually made. The score is worked out from your ticks.</p>
-  <div class="points">${points}</div>
-  <p class="computed" aria-live="polite">You wrote <strong class="written">0</strong> of ${esc(draft.marksAvailable)} points</p>
-  ${lost ? `<details><summary>Where the AI thinks marks went</summary><ul class="losses">${lost}</ul></details>` : ""}
-  <p class="muted small">AI's draft reading: ${esc(draft.marksAwarded)} of ${esc(draft.marksAvailable)}</p>
-  <div class="actions"><button type="button" class="confirm" data-draft="${esc(draft.id)}">Confirm</button>
-  <button type="button" class="reject secondary" data-draft="${esc(draft.id)}">Reject draft</button></div>
-</article>`;
+  return `<p class="compare">You wrote <strong>${esc(mine)}</strong> of ${esc(draft.marksAvailable)}. The AI's draft read ${esc(draft.marksAwarded)} of ${esc(draft.marksAvailable)}.${
+    mine === draft.marksAwarded ? "" : " These differ: check the points you and the AI disagree on against the mark scheme."
+  }</p>
+  ${lost ? `<details open><summary>Where the AI thinks marks went</summary><ul class="losses">${lost}</ul></details>` : ""}
+  <p><button type="button" class="confirm" data-draft="${esc(draft.id)}">Confirm ${esc(mine)} of ${esc(draft.marksAvailable)}</button></p>`;
 }
 
 /**
@@ -150,6 +177,9 @@ export function planNote(prevPlanEnd, planEnd) {
   return `The plan end moved from ${fmtDate(prevPlanEnd)} to ${fmtDate(planEnd)} because the exam-date information changed. That re-sets the target; the statements you have started are unchanged.`;
 }
 
+/** Share of a subject's statements the target may reach before a shortfall is called "behind". */
+export const GRACE_FRACTION = 0.05;
+
 /** @param {string} code @param {any} cov @param {string | null} [prevPlanEnd] */
 export function coverageHtml(code, cov, prevPlanEnd = null) {
   const verifiedWord = cov.nextExam?.verified ? "date confirmed" : "date unconfirmed";
@@ -170,9 +200,17 @@ export function coverageHtml(code, cov, prevPlanEnd = null) {
   ]
     .map(([k, n]) => `<li class="state-${k}"><span>${esc(STATE_LABELS[k])}</span> <strong>${esc(n)}</strong></li>`)
     .join("");
+  // A red "behind" banner on day one (target 1, done 0) says nothing true and costs her trust. While
+  // the plan's target is still inside the grace margin, a shortfall reads as "just starting".
+  const grace = !cov.onTrack && cov.targetByNow <= Math.ceil(GRACE_FRACTION * cov.statements);
+  const verdict = cov.onTrack
+    ? `<strong class="ahead">Ahead of the first-pass plan</strong>`
+    : grace
+      ? `<strong class="neutral">Just starting: the plan only asks for ${esc(cov.targetByNow)} so far</strong>`
+      : `<strong class="behind">Behind the first-pass plan</strong>`;
   return `<section class="subject" data-subject="${esc(code)}">
   <h3>${esc(subjectName(code))} <small class="muted">${esc(code)}</small></h3>
-  <p class="first-pass">First pass: ${esc(cov.started)} of ${esc(cov.statements)} statements started; the plan has ${esc(cov.targetByNow)} by now. <strong class="${cov.onTrack ? "ahead" : "behind"}">${cov.onTrack ? "Ahead of the first-pass plan" : "Behind the first-pass plan"}</strong>.</p>
+  <p class="first-pass">First pass: ${esc(cov.started)} of ${esc(cov.statements)} statements started; the plan has ${esc(cov.targetByNow)} by now. ${verdict}.</p>
   <progress max="${esc(cov.statements)}" value="${esc(cov.started)}"></progress>
   <ul class="counts">${counts}</ul>
   <p class="plan-end">Plan: first pass finished by ${fmtDate(cov.planEnd)} (${esc(planSource)}).</p>
@@ -201,8 +239,27 @@ export function escalationsHtml(list) {
   if (!list.length) return `<p class="muted">Nothing to take to your teacher this fortnight.</p>`;
   const items = list
     .map(
-      (e) => `<li>${fmtDate(e.date)}: a ${esc(e.marksAvailable)}-mark levels answer. You gave yourself ${esc(e.selfMarks)}; the ${e.otherSource === "teacher" ? "teacher" : "AI"} read ${esc(e.otherMarks)} (${esc(e.gap)} apart, you were ${esc(e.direction)}).</li>`,
+      (e) => `<li>Answer ${esc(e.attemptId)}, ${fmtDate(e.date)}: a ${esc(e.marksAvailable)}-mark levels answer. You gave yourself ${esc(e.selfMarks)}; the ${e.otherSource === "teacher" ? "teacher" : "AI"} read ${esc(e.otherMarks)} (${esc(e.gap)} apart, you were ${esc(e.direction)}).</li>`,
     )
     .join("");
   return `<p>Take these to your teacher:</p><ol class="escalations">${items}</ol>`;
+}
+
+// ---- Teacher's marks ---------------------------------------------------------------------------
+// A teacher's mark is third-party data, not her own score: the "no typed score" rule is about her
+// self-marking. Without these, calibration can never reach its minimum sample. Bounded to the marks
+// available, and offered only for CONFIRMED answers (the server refuses drafts too).
+export function teacherMarkHtml(a) {
+  const done = a.teacherMarks !== null && a.teacherMarks !== undefined;
+  return `<li class="answer" data-attempt="${esc(a.attemptId)}">
+  <div>Answer ${esc(a.attemptId)}: Q${esc(a.questionNumber)}, ${esc(a.paperCode)} ${esc(a.series)} <span class="muted">(${fmtDate(a.date)}, you wrote ${esc(a.selfMarks)} of ${esc(a.marksAvailable)})</span></div>
+  <label class="teacher">Teacher's mark
+    <input type="number" class="teacher-mark" inputmode="numeric" min="0" max="${esc(a.marksAvailable)}" step="1" data-attempt="${esc(a.attemptId)}" value="${done ? esc(a.teacherMarks) : ""}"> of ${esc(a.marksAvailable)}</label>
+  <button type="button" class="save-teacher secondary" data-attempt="${esc(a.attemptId)}">${done ? "Update" : "Save"}</button>
+</li>`;
+}
+
+export function answersHtml(list) {
+  if (!list.length) return `<p class="muted">No confirmed answers yet.</p>`;
+  return `<p class="muted small">When your teacher marks an answer, enter their mark here. Calibration needs at least 3.</p><ul class="answers">${list.map(teacherMarkHtml).join("")}</ul>`;
 }

@@ -3,8 +3,12 @@
 // Rules this module owns:
 //  - Everything written here is origin 'ai_pending'. The student confirms; nothing here reaches
 //    mastery, coverage or the scheduler.
-//  - Exam question text and mark-scheme text exist only in the request to Claude. They are held
-//    in local variables and never written to D1 or R2. The model is not even asked for free text.
+//  - Exam question text and mark-scheme text exist only in the request to Claude, with ONE narrow
+//    exception: each question's short mark-point wording, which the model returns so she can tick what
+//    she actually wrote (design 7.2 layer 1). It is stored in draft_mark_point WITH THE PENDING DRAFT
+//    and deleted on confirm, on reject and when a capture is discarded. That relaxes "never persisted"
+//    only for her own database and only for the length of her marking session; the rule still stands
+//    for R2, for logs, for every other table and for anything near git. Question text is never asked for.
 //  - If anything fails after the claim, the capture is marked 'failed' and the uploaded file is
 //    left in R2, so she never has to re-upload because our side broke.
 import { diagnosePaper, type DiagnosisResult, type MarkingEnv, type QuestionDiagnosis } from "../marking/claude";
@@ -104,9 +108,18 @@ export async function processCapture(
     await discard(db, captureId, claimedAt);
     const result = await run(env, captureId, claimedAt, cap.r2_key, request, now);
     // Only the run that still holds the claim may finalise it.
+    // The warnings are stored with the capture (counts and shapes only) so they survive a lost response.
     const done = await db
-      .prepare("UPDATE capture SET status = 'drafted', processing_started_at = NULL WHERE id = ? AND processing_started_at = ?")
-      .bind(captureId, claimedAt)
+      .prepare("UPDATE capture SET status = 'drafted', processing_started_at = NULL, result_json = ? WHERE id = ? AND processing_started_at = ?")
+      .bind(
+        JSON.stringify({
+          ...(result.totalMarksMismatch ? { totalMarksMismatch: result.totalMarksMismatch } : {}),
+          unmappedQuestions: result.unmappedQuestions,
+          skippedQuestions: result.skippedQuestions,
+        }),
+        captureId,
+        claimedAt,
+      )
       .run();
     if (done.meta.changes !== 1) throw new CaptureError(`capture ${captureId} was reclaimed by another run; this run's result is discarded`);
     return result;
@@ -197,6 +210,7 @@ async function run(env: CaptureEnv, captureId: number, claimedAt: string, r2Key:
         origin: "ai_pending",
         captureId,
         ...attribution(q, idByCode),
+        markPoints: q.markPoints.map((p) => ({ text: p.text, statementId: p.statementCode ? idByCode.get(p.statementCode) ?? null : null, errorCategory: p.errorCategory })),
       }),
     );
   }
@@ -247,6 +261,7 @@ async function discard(db: D1Database, captureId: number, claimedAt: string): Pr
   const held = "EXISTS (SELECT 1 FROM capture WHERE id = ?1 AND processing_started_at = ?2)";
   const mine = "SELECT id FROM question_attempt WHERE capture_id = ?1 AND origin = 'ai_pending'";
   await db.batch([
+    db.prepare(`DELETE FROM draft_mark_point WHERE ${held} AND question_attempt_id IN (${mine})`).bind(captureId, claimedAt),
     db.prepare(`DELETE FROM mark_loss WHERE ${held} AND question_attempt_id IN (${mine})`).bind(captureId, claimedAt),
     db.prepare(`DELETE FROM attempt_statement WHERE ${held} AND question_attempt_id IN (${mine})`).bind(captureId, claimedAt),
     db.prepare(`DELETE FROM question_attempt WHERE ${held} AND capture_id = ?1 AND origin = 'ai_pending'`).bind(captureId, claimedAt),

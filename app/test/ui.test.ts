@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import indexHtml from "../public/index.html?raw";
 import appJs from "../public/app.js?raw";
 import {
-  STATE_LABELS, buildConfirmEdits, calibrationHtml, captureNotices, coverageHtml, draftCardHtml,
+  answersHtml, draftRevealHtml, STATE_LABELS, buildConfirmEdits, calibrationHtml, captureNotices, coverageHtml, draftCardHtml,
   escalationsHtml, noticesHtml, planNote, scoreFromTicks, todayHtml, todayItemHtml,
 } from "../public/logic.js";
 
@@ -13,6 +13,12 @@ const draft = (o: Record<string, unknown> = {}) => ({
   marksAvailable: 4, marksAwarded: 2, questionType: "short",
   statements: [{ statementId: 10, correct: false }, { statementId: 11, correct: false }, { statementId: 12, correct: true }],
   losses: [{ statementId: 10, errorCategory: "missing_unit" }, { statementId: 11, errorCategory: "sig_figs" }],
+  markPoints: [
+    { idx: 0, text: "states that collisions are more frequent", statementId: 10, errorCategory: "missing_unit" },
+    { idx: 1, text: "gives the unit as m/s", statementId: 11, errorCategory: "sig_figs" },
+    { idx: 2, text: "uses the data from the table", statementId: 12, errorCategory: "data_not_quoted" },
+    { idx: 3, text: "links rate to temperature", statementId: 12, errorCategory: "described_not_explained" },
+  ],
   ...o,
 });
 
@@ -161,15 +167,75 @@ describe("rule 12: the edit payload resupplies both losses and statements", () =
       { statementId: 10, correct: true }, { statementId: 11, correct: true }, { statementId: 12, correct: true },
     ]);
   });
-  it("losses are trimmed to the marks lost and only kept losses stay incorrect", () => {
-    const e = buildConfirmEdits(draft(), [true, true, true, false]); // 1 mark lost
-    expect(e.losses).toEqual([{ statementId: 10, errorCategory: "missing_unit" }]);
-    expect(e.statements.find((s: any) => s.statementId === 10)!.correct).toBe(false);
-    expect(e.statements.find((s: any) => s.statementId === 11)!.correct).toBe(true);
-  });
   it("marks lost but nothing attributed credits no statement", () => {
-    const e = buildConfirmEdits(draft({ losses: [], statements: [{ statementId: 12, correct: true }] }), [true, false, false, false]);
+    const e = buildConfirmEdits(draft({ markPoints: [], statements: [{ statementId: 12, correct: true }] }), [true, false, false, false]);
     expect(e.statements).toEqual([{ statementId: 12, correct: false }]);
+  });
+});
+
+describe("the tick list means something: tick identity decides the losses", () => {
+  it("the point she did not tick is the loss, on its own statement and category", () => {
+    // The AI blamed statement 10; she ticked that point and left 'gives the unit' (statement 11) blank.
+    const e = buildConfirmEdits(draft(), [true, false, true, true]);
+    expect(e.losses).toEqual([{ statementId: 11, errorCategory: "sig_figs" }]);
+    expect(e.statements.find((s: any) => s.statementId === 10)!.correct).toBe(true);
+    expect(e.statements.find((s: any) => s.statementId === 11)!.correct).toBe(false);
+  });
+  it("two untickeds on one statement make two losses, one per lost mark", () => {
+    const e = buildConfirmEdits(draft(), [true, true, false, false]);
+    expect(e.losses).toEqual([
+      { statementId: 12, errorCategory: "data_not_quoted" }, { statementId: 12, errorCategory: "described_not_explained" },
+    ]);
+    expect(e.losses).toHaveLength(4 - e.marksAwarded);
+  });
+  it("the card shows each point's wording, escaped", () => {
+    const html = draftCardHtml(draft({ markPoints: [{ idx: 0, text: "gives <b>unit</b>", statementId: 1, errorCategory: "spag" }] }));
+    expect(html).toContain("gives &lt;b&gt;unit&lt;/b&gt;");
+    expect(html).toMatch(/wording not available/); // the other three points
+  });
+  it("the card says nothing of the AI's reading or losses until she has locked her ticks", () => {
+    const html = draftCardHtml(draft({ marksAwarded: 3 }));
+    expect(html).not.toMatch(/\bAI\b/);
+    expect(html).not.toMatch(/sig figs|missing unit/);
+    expect(html).not.toMatch(/draft reading|Where the AI/);
+    expect(html).toMatch(/Lock my ticks/);
+  });
+  it("after locking, the reveal shows her score beside the AI's and the loss list", () => {
+    const html = draftRevealHtml(draft({ marksAwarded: 3 }), [true, true, true, false], { 10: { code: "1.1", text: "Cache" } });
+    expect(html).toMatch(/You wrote <strong>3<\/strong> of 4. The AI's draft read 3 of 4/);
+    expect(html).toMatch(/Where the AI thinks marks went/);
+    expect(html).toMatch(/missing unit/);
+    expect(html).toMatch(/class="confirm"/);
+  });
+});
+
+describe("teacher's marks: third-party data, bounded, for confirmed answers", () => {
+  const ans = { attemptId: 5, date: "2027-01-10T10:00:00.000Z", questionNumber: "3", paperCode: "J277/01", series: "2024-06", marksAvailable: 8, questionType: "extended_levels", selfMarks: 7, teacherMarks: null };
+  it("the input is bounded to the marks available", () => {
+    const html = answersHtml([ans]);
+    expect(html).toMatch(/class="teacher-mark"[^>]*min="0"[^>]*max="8"[^>]*step="1"/);
+  });
+  it("an entered mark is shown for editing", () => {
+    expect(answersHtml([{ ...ans, teacherMarks: 5 }])).toMatch(/value="5"/);
+  });
+  it("is not offered when there is nothing confirmed", () => {
+    expect(answersHtml([])).not.toMatch(/<input/);
+  });
+});
+
+describe("day-one trajectory is not a red 'behind'", () => {
+  it("zero progress against a target of one reads as just starting", () => {
+    const html = coverageHtml("4BI1", cov({ started: 0, targetByNow: 1, onTrack: false }) as any);
+    expect(html).toMatch(/Just starting/);
+    expect(html).not.toMatch(/Behind/);
+    expect(html).not.toMatch(/class="behind"/);
+  });
+  it("a real shortfall still says behind", () => {
+    const html = coverageHtml("4BI1", cov({ started: 5, targetByNow: 60, onTrack: false }) as any);
+    expect(html).toMatch(/Behind the first-pass plan/);
+  });
+  it("nothing started once the target has grown past the grace margin is behind", () => {
+    expect(coverageHtml("4BI1", cov({ started: 0, targetByNow: 30, onTrack: false }) as any)).toMatch(/Behind the first-pass plan/);
   });
 });
 

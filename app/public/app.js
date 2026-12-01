@@ -1,6 +1,6 @@
 // Wiring only: fetch, events, DOM. Every rule lives in logic.js.
 import {
-  buildConfirmEdits, calibrationHtml, coverageScreenHtml, draftCardHtml, escalationsHtml, noticesHtml, todayHtml, esc,
+  answersHtml, buildConfirmEdits, calibrationHtml, coverageScreenHtml, draftCardHtml, draftRevealHtml, escalationsHtml, noticesHtml, todayHtml, esc,
 } from "/logic.js";
 
 const $ = (s) => document.querySelector(s);
@@ -60,7 +60,7 @@ $("#unmarked").addEventListener("click", (ev) => {
 $("#upload-form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const form = ev.currentTarget, status = $("#log-status"), go = $("#go");
-  go.disabled = true; $("#notices").innerHTML = "";
+  go.disabled = true;
   try {
     const opt = $("#paper").selectedOptions[0];
     let captureId = form.dataset.captureId ? Number(form.dataset.captureId) : null;
@@ -78,7 +78,6 @@ $("#upload-form").addEventListener("submit", async (ev) => {
     const result = await post(`/api/captures/${captureId}/process`, {
       paperCode: opt.value, series: $("#series").value, markSchemeText: $("#markscheme").value, conditions: $("#conditions").value,
     });
-    $("#notices").innerHTML = noticesHtml(result);
     say(status, `${result.pendingIds.length} drafts ready to confirm below.`);
     $("#markscheme").value = ""; $("#file").value = ""; delete form.dataset.captureId;
     await loadLog();
@@ -89,13 +88,16 @@ $("#upload-form").addEventListener("submit", async (ev) => {
 
 async function loadDrafts() {
   const el = $("#drafts");
-  const drafts = await api("/api/pending");
+  const [drafts, notices] = await Promise.all([api("/api/pending"), api("/api/pending/notices")]);
+  // Stored with the capture, so they are here even if the tab was backgrounded while marking.
+  $("#notices").innerHTML = notices.map(noticesHtml).join("");
   if (!drafts.length) { el.textContent = "Nothing waiting for you."; return; }
   const ids = [...new Set(drafts.flatMap((d) => d.statements.map((s) => s.statementId)))];
   const rows = ids.length ? await api(`/api/statements?ids=${ids.join(",")}`) : [];
   const labels = Object.fromEntries(rows.map((r) => [r.id, r]));
   el.innerHTML = drafts.map((d) => draftCardHtml(d, labels)).join("");
   el._drafts = Object.fromEntries(drafts.map((d) => [d.id, d]));
+  el._labels = labels;
 }
 
 $("#drafts").addEventListener("change", (ev) => {
@@ -108,6 +110,14 @@ $("#drafts").addEventListener("click", async (ev) => {
   const card = btn.closest(".draft"), id = btn.dataset.draft, status = $("#log-status");
   btn.disabled = true;
   try {
+    if (btn.classList.contains("commit")) {
+      // Lock the ticks, then (and only then) show the AI's reading.
+      const boxes = [...card.querySelectorAll(".tick")];
+      boxes.forEach((t) => (t.disabled = true));
+      card.querySelector(".reveal").innerHTML = draftRevealHtml($("#drafts")._drafts[id], boxes.map((t) => t.checked), $("#drafts")._labels);
+      btn.hidden = true;
+      return;
+    }
     if (btn.classList.contains("reject")) {
       if (!confirm("Throw this draft away? It will not count for anything.")) return;
       await post(`/api/pending/${id}/reject`);
@@ -134,7 +144,18 @@ async function loadCoverage() {
     writePlanEnds(Object.fromEntries(Object.entries(cov).map(([k, v]) => [k, v.planEnd])));
     $("#calibration").innerHTML = calibrationHtml(cal.bias);
     $("#escalations").innerHTML = escalationsHtml(esc_.escalations);
+    $("#answers").innerHTML = answersHtml(await api("/api/answers"));
   } catch (e) { say($("#coverage-body"), e.message, true); }
 }
+
+$("#answers").addEventListener("click", async (ev) => {
+  const btn = ev.target.closest(".save-teacher"); if (!btn) return;
+  const li = btn.closest(".answer"), input = li.querySelector(".teacher-mark");
+  if (input.value === "" || !input.checkValidity()) { input.reportValidity(); return; }
+  btn.disabled = true;
+  try { await post(`/api/attempts/${btn.dataset.attempt}/teacher-reading`, { marks: Number(input.value) }); await loadCoverage(); }
+  catch (e) { say($("#answers-status"), e.message, true); }
+  finally { btn.disabled = false; }
+});
 
 show();

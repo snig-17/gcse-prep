@@ -20,11 +20,23 @@ export type MockQuestion = {
   questionType?: string;
   statementCodes?: string[];
   losses?: { statementCode: string; errorCategory: string }[];
+  markPoints?: { text: string; statementCode: string; errorCategory: string }[];
 };
 
 /** Stubs global fetch so the Anthropic SDK receives a diagnosis of `questions`. */
 export function mockDiagnosis(questions: MockQuestion[]) {
-  const full = questions.map((q) => ({ marksAvailable: 2, marksAwarded: 2, questionType: "short", statementCodes: [], losses: [], ...q }));
+  const full = questions.map((q) => {
+    const base = { marksAvailable: 2, marksAwarded: 2, questionType: "short", statementCodes: [] as string[], losses: [], ...q };
+    // Default: one wording per mark, all on the question's first statement.
+    const markPoints =
+      q.markPoints ??
+      Array.from({ length: base.marksAvailable }, (_, i) => ({
+        text: `MP-WORDING Q${q.number} point ${i + 1}`,
+        statementCode: base.statementCodes[0] ?? "",
+        errorCategory: "no_working_shown",
+      }));
+    return { ...base, markPoints };
+  });
   const m = {
     id: "msg_1", type: "message", role: "assistant", model: "claude-opus-5-5", stop_reason: "end_turn", stop_sequence: null,
     content: [{ type: "text", text: JSON.stringify({ questions: full }) }],

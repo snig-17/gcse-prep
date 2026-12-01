@@ -39,3 +39,21 @@ calibration.post("/api/attempts/:id/teacher-reading", async (c) => {
     throw e;
   }
 });
+
+// Confirmed answers, newest first, so she can enter what her teacher gave. Drafts are excluded:
+// a reading on an unconfirmed draft is refused anyway (recordReading).
+calibration.get("/api/answers", async (c) => {
+  const { results } = await c.env.DB.prepare(
+    `SELECT qa.id, qa.date, q.number, p.paper_code, p.series, qa.marks_available AS avail, qa.question_type AS type,
+            (SELECT marks FROM mark_reading WHERE question_attempt_id = qa.id AND source = 'self') AS self,
+            (SELECT marks FROM mark_reading WHERE question_attempt_id = qa.id AND source = 'teacher') AS teacher
+       FROM question_attempt qa JOIN question q ON q.id = qa.question_id JOIN paper p ON p.id = q.paper_id
+      WHERE qa.origin <> 'ai_pending' ORDER BY qa.date DESC, qa.id DESC LIMIT 30`,
+  ).all<Record<string, any>>();
+  return c.json(
+    results.map((r) => ({
+      attemptId: r.id, date: r.date, questionNumber: r.number, paperCode: r.paper_code, series: r.series,
+      marksAvailable: r.avail, questionType: r.type, selfMarks: r.self, teacherMarks: r.teacher,
+    })),
+  );
+});

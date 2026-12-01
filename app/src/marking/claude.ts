@@ -18,6 +18,7 @@ export interface MarkingEnv {
 
 export class DiagnosisError extends Error {}
 
+const MAX_POINT_CHARS = 200;
 const MODEL = "claude-opus-5-5"; // never a date-suffixed variant
 
 /**
@@ -82,8 +83,17 @@ function validate(raw: RawQuestion[] | undefined, spine: Set<string>): QuestionD
     for (const l of losses) {
       if (!ERROR_CATEGORY_KEYS.includes(l.errorCategory)) throw new DiagnosisError(`unknown error category "${l.errorCategory}" in ${q.number}`);
     }
+    const rawPoints = Array.isArray(q.markPoints) ? q.markPoints : [];
+    // At most one point per available mark; a model that over-reports is trimmed, not failed (a retry costs a whole paper).
+    const markPoints = rawPoints.slice(0, q.marksAvailable).map((p) => {
+      if (typeof p?.text !== "string") throw new DiagnosisError(`invalid mark point in ${q.number}`);
+      const code = typeof p.statementCode === "string" ? p.statementCode : "";
+      if (code !== "" && !spine.has(code)) throw new DiagnosisError(`unknown statement code in a mark point of ${q.number}`);
+      if (!ERROR_CATEGORY_KEYS.includes(p.errorCategory)) throw new DiagnosisError(`unknown error category in a mark point of ${q.number}`);
+      return { text: p.text.trim().slice(0, MAX_POINT_CHARS), statementCode: code, errorCategory: p.errorCategory };
+    });
     const all = [...new Set([...codes, ...losses.map((l) => l.statementCode)])];
     // Zero statements => unmapped, kept in the output so its marks stay in the ledger.
-    return { ...q, statementCodes: all, losses, unmapped: all.length === 0 };
+    return { ...q, statementCodes: all, losses, markPoints, unmapped: all.length === 0 };
   });
 }

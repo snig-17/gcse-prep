@@ -41,6 +41,12 @@ describe("docs/deploy.md", () => {
       expect(deployDoc, `verification probe for ${r}`).toContain(`"${method} ${probe}`);
     }
   });
+  it("the not-logged-in loop passes only a redirect to cloudflareaccess.com, never a bare 403", () => {
+    expect(deployDoc).toContain('"302 https://"*.cloudflareaccess.com/*) echo "PASS $r"');
+    expect(deployDoc).toMatch(/\*\) echo "FAIL/);
+    expect(deployDoc).not.toMatch(/"403[^"]*"\*?\) echo "PASS/);
+    expect(deployDoc).not.toMatch(/seventeen/);
+  });
   it("names every secret and says Access is required and the cost is unverified", () => {
     for (const s of ["UPLOAD_SIGNING_KEY", "UPLOAD_TOKEN", "ANTHROPIC_API_KEY"]) expect(deployDoc).toContain(s);
     expect(deployDoc).toMatch(/Put Cloudflare Access in front of EVERY route \(required, and verified\)/);

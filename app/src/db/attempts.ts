@@ -26,6 +26,10 @@ export type RecordableOrigin = "manual" | "ai_pending";
 export type MarkLossInput = { statementId: number; errorCategory: string };
 export type StatementResult = { statementId: number; correct: boolean };
 
+/** Wording of one mark point of a PENDING draft; removed on confirm or reject. See migration 0010. */
+export type MarkPointInput = { text: string; statementId: number | null; errorCategory: string };
+export type DraftMarkPoint = MarkPointInput & { idx: number };
+
 export type AttemptInput = {
   paperId: number;
   questionNumber: string;
@@ -43,6 +47,8 @@ export type AttemptInput = {
   statements?: StatementResult[];
   /** One entry per lost mark (a 4-marker scoring 1 has up to 3). `errorCategory` is error_category.key. */
   losses?: MarkLossInput[];
+  /** Only for `ai_pending` drafts: the tick list's wording, one per mark at most. */
+  markPoints?: MarkPointInput[];
 };
 
 export type PendingAttempt = {
@@ -56,6 +62,8 @@ export type PendingAttempt = {
   questionType: QuestionType;
   statements: StatementResult[];
   losses: MarkLossInput[];
+  /** Mark-point wording for the tick list, in mark-scheme order. Present only while pending. */
+  markPoints: DraftMarkPoint[];
 };
 
 // Re-exported so existing importers keep working; the definitions live in the domain layer.
@@ -96,6 +104,14 @@ function validate(input: AttemptInput): AttemptInput {
   }
   for (const s of input.statements ?? []) {
     if (!Number.isInteger(s.statementId) || typeof s.correct !== "boolean") bad("invalid statement result");
+  }
+  const points = input.markPoints ?? [];
+  if (points.length > 0 && input.origin !== "ai_pending") bad("markPoints belong to AI drafts only");
+  if (points.length > a) bad("more markPoints than marks available");
+  for (const p of points) {
+    if (typeof p.text !== "string" || p.text.length > 400) bad("invalid markPoint text");
+    if (p.statementId !== null && !Number.isInteger(p.statementId)) bad("invalid markPoint statement");
+    if (typeof p.errorCategory !== "string") bad("invalid markPoint category");
   }
   return { ...input, at: new Date(input.at).toISOString() };
 }
@@ -180,12 +196,20 @@ export async function recordAttempt(db: D1Database, raw: AttemptInput): Promise<
   const id = ins.meta.last_row_id;
   try {
     const kids = await childStatements(db, id, input);
+    for (const [idx, p] of (input.markPoints ?? []).entries()) {
+      const cat = await db.prepare("SELECT id FROM error_category WHERE key = ?").bind(p.errorCategory).first<{ id: number }>();
+      if (!cat) throw new ValidationError(`unknown error category ${p.errorCategory}`);
+      kids.push(
+        db.prepare("INSERT INTO draft_mark_point (question_attempt_id, idx, text, statement_id, error_category_id) VALUES (?, ?, ?, ?, ?)").bind(id, idx, p.text, p.statementId, cat.id),
+      );
+    }
     // Her own mark, kept as a reading so calibration can compare it with the model's and the
     // teacher's. In the same batch as the children so the rollback below covers it.
     if (input.origin === "manual") kids.push(readingStatement(db, id, "self", input.marksAwarded));
     if (kids.length) await db.batch(kids);
   } catch (e) {
     await db.batch([
+      db.prepare("DELETE FROM draft_mark_point WHERE question_attempt_id = ?").bind(id),
       db.prepare("DELETE FROM mark_reading WHERE question_attempt_id = ?").bind(id),
       db.prepare("DELETE FROM mark_loss WHERE question_attempt_id = ?").bind(id),
       db.prepare("DELETE FROM attempt_statement WHERE question_attempt_id = ?").bind(id),
@@ -221,6 +245,13 @@ async function loadAttempt(db: D1Database, id: number): Promise<(PendingAttempt 
     )
     .bind(id)
     .all<{ statement_id: number; key: string }>();
+  const mp = await db
+    .prepare(
+      `SELECT d.idx, d.text, d.statement_id, ec.key FROM draft_mark_point d LEFT JOIN error_category ec ON ec.id = d.error_category_id
+        WHERE d.question_attempt_id = ? ORDER BY d.idx`,
+    )
+    .bind(id)
+    .all<{ idx: number; text: string; statement_id: number | null; key: string | null }>();
   return {
     id: a.id,
     origin: a.origin,
@@ -233,6 +264,7 @@ async function loadAttempt(db: D1Database, id: number): Promise<(PendingAttempt 
     questionType: a.question_type,
     statements: st.results.map((r) => ({ statementId: r.statement_id, correct: r.correct === 1 })),
     losses: ls.results.map((r) => ({ statementId: r.statement_id, errorCategory: r.key })),
+    markPoints: mp.results.map((r) => ({ idx: r.idx, text: r.text, statementId: r.statement_id, errorCategory: r.key ?? "" })),
   };
 }
 
@@ -263,7 +295,7 @@ export async function confirmAttempt(db: D1Database, id: number, edits: Partial<
   const cur = await loadAttempt(db, id);
   if (!cur || cur.origin !== "ai_pending") throw new ValidationError(`attempt ${id} is not a pending draft (already confirmed, manual, or unknown)`);
 
-  const { id: _id, origin: _origin, ...base } = cur;
+  const { id: _id, origin: _origin, markPoints: _points, ...base } = cur;
   const merged = validate({ ...base, ...edits, origin: "ai_pending" });
   const questionId = await resolveQuestion(db, merged);
   const kids = await childStatements(db, id, merged, true);
@@ -276,6 +308,8 @@ export async function confirmAttempt(db: D1Database, id: number, edits: Partial<
   const results = await db.batch([
     db.prepare(`DELETE FROM mark_loss WHERE question_attempt_id = ?1 AND ${guard}`).bind(id),
     db.prepare(`DELETE FROM attempt_statement WHERE question_attempt_id = ?1 AND ${guard}`).bind(id),
+    // The wording was for her marking session only; it goes the moment she confirms.
+    db.prepare(`DELETE FROM draft_mark_point WHERE question_attempt_id = ?1 AND ${guard}`).bind(id),
     db
       .prepare(
         `UPDATE question_attempt SET question_id = ?2, date = ?3, conditions = ?4, marks_available = ?5,
@@ -307,6 +341,7 @@ export async function rejectAttempt(db: D1Database, id: number): Promise<void> {
   const guard = "EXISTS (SELECT 1 FROM question_attempt WHERE id = ?1 AND origin = 'ai_pending')";
   const results = await db.batch([
     db.prepare(`DELETE FROM mark_reading WHERE question_attempt_id = ?1 AND ${guard}`).bind(id),
+    db.prepare(`DELETE FROM draft_mark_point WHERE question_attempt_id = ?1 AND ${guard}`).bind(id),
     db.prepare(`DELETE FROM mark_loss WHERE question_attempt_id = ?1 AND ${guard}`).bind(id),
     db.prepare(`DELETE FROM attempt_statement WHERE question_attempt_id = ?1 AND ${guard}`).bind(id),
     db.prepare("DELETE FROM question_attempt WHERE id = ? AND origin = 'ai_pending'").bind(id),

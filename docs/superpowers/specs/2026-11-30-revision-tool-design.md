@@ -359,6 +359,12 @@ first ten papers through both against her teacher's marks before committing.
 
 **Privacy:** her handwritten work is sent to the Anthropic API.
 
+**Mark-point wording (narrow exception, Task 12 review).** "Mark-scheme text is never persisted" exists to keep
+exam-board copyright out of the public repository. The tick list needs each mark point's wording, so the model
+returns it and it is held in `draft_mark_point` WITH THE PENDING DRAFT, in her own D1 instance, and deleted on
+confirm or reject. Nothing survives confirm or reject, the mark scheme as a whole is still never stored, and none
+of it may reach git or a log.
+
 **Deliberately unused:** KV, Durable Objects, Queues (revisit if 10–30s
 diagnosis latency needs async handling).
 

@@ -64,3 +64,16 @@ log.post("/api/pending/:id/reject", async (c) => {
     return fail(c, e);
   }
 });
+
+// What she must be told about each capture that still has drafts waiting: marks that did not add up,
+// skipped question numbers, unmapped questions. Stored at process time (counts and shapes, never text),
+// so a tab that was backgrounded mid-marking still shows them when the drafts reload.
+log.get("/api/pending/notices", async (c) => {
+  const { results } = await c.env.DB.prepare(
+    `SELECT id, result_json FROM capture c
+      WHERE status = 'drafted' AND result_json IS NOT NULL
+        AND EXISTS (SELECT 1 FROM question_attempt WHERE capture_id = c.id AND origin = 'ai_pending')
+      ORDER BY id`,
+  ).all<{ id: number; result_json: string }>();
+  return c.json(results.map((r) => ({ captureId: r.id, ...JSON.parse(r.result_json) })));
+});

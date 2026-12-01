@@ -30,6 +30,20 @@ export type QuestionType = (typeof QUESTION_TYPES)[number];
 // No free-text explanation: it would cost output tokens for text we never store, and it was a leak vector.
 export type Loss = { statementCode: string; errorCategory: string };
 
+/**
+ * One mark point of one question, in mark-scheme order. `text` is the mark scheme's own wording
+ * (short) so she can tick what she actually wrote. It is held with the PENDING draft only and deleted
+ * on confirm or reject (migration 0010): a narrow, deliberate exception to "mark-scheme text is never
+ * persisted", which protects the public repository, not her own database. It must never reach git or a log.
+ */
+export type MarkPoint = {
+  text: string;
+  /** "" when the point does not map to a statement. */
+  statementCode: string;
+  /** The category that applies if she did not write this point. */
+  errorCategory: string;
+};
+
 export type QuestionDiagnosis = {
   number: string;
   marksAvailable: number;
@@ -37,6 +51,7 @@ export type QuestionDiagnosis = {
   questionType: QuestionType;
   statementCodes: string[];
   losses: Loss[];
+  markPoints: MarkPoint[];
   unmapped: boolean;
 };
 
@@ -86,13 +101,26 @@ export const DIAGNOSIS_SCHEMA = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["number", "marksAvailable", "marksAwarded", "questionType", "statementCodes", "losses"],
+        required: ["number", "marksAvailable", "marksAwarded", "questionType", "statementCodes", "losses", "markPoints"],
         properties: {
           number: { type: "string" },
           marksAvailable: { type: "integer" },
           marksAwarded: { type: "integer" },
           questionType: { type: "string", enum: [...QUESTION_TYPES] },
           statementCodes: { type: "array", items: { type: "string" } },
+          markPoints: {
+            type: "array",
+            items: {
+              type: "object",
+              additionalProperties: false,
+              required: ["text", "statementCode", "errorCategory"],
+              properties: {
+                text: { type: "string" },
+                statementCode: { type: "string" },
+                errorCategory: { type: "string", enum: [...ERROR_CATEGORY_KEYS] },
+              },
+            },
+          },
           losses: {
             type: "array",
             items: {

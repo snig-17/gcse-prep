@@ -87,8 +87,7 @@ on its first request, and the nightly cron refreshes statement text. See step 9.
 **The app has no authentication of its own.** No route checks a login, a cookie or a header. Anyone who can reach a
 route can read her whole record, reject or confirm her drafts, and spend your Anthropic credit by running a
 diagnosis. Access is the only gate, so it must cover **every** route, including the static page and routes added
-later. The upload endpoint's optional bearer token (`UPLOAD_TOKEN`) is **not** a substitute: it guards one route out
-of seventeen.
+later. The upload endpoint's optional bearer token (`UPLOAD_TOKEN`) is **not** a substitute: it guards a single route among many.
 
 Order matters, so nothing is exposed even briefly:
 
@@ -114,21 +113,30 @@ Order matters, so nothing is exposed even briefly:
 **Verify, from a machine that is NOT logged in to Access** (a phone on mobile data is fine). Set `H` to the host:
 ```
 H=https://revision.example.com
+fail=0
 for r in "GET /" "GET /app.js" "GET /logic.js" "GET /style.css" \
-         "GET /api/today" "GET /api/coverage" "GET /api/pending" "GET /api/papers" "GET /api/captures" \
-         "GET /api/statements?ids=1" "GET /api/calibration" "GET /api/escalations" \
+         "GET /api/today" "GET /api/coverage" "GET /api/pending" "GET /api/pending/notices" "GET /api/papers" \
+         "GET /api/captures" "GET /api/statements?ids=1" "GET /api/answers" "GET /api/calibration" "GET /api/escalations" \
          "POST /api/upload-url" "POST /api/log/upload-url" "POST /api/attempts" \
          "POST /api/pending/0/confirm" "POST /api/pending/0/reject" "POST /api/attempts/0/teacher-reading" \
          "POST /api/captures/0/process" "PUT /api/upload" "GET /api/does-not-exist"; do
   set -- $r
-  printf '%-48s ' "$r"
-  curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' -X "$1" "$H$2" -H 'content-type: application/json' --data '{}'
+  out=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' -X "$1" "$H$2" -H 'content-type: application/json' --data '{}')
+  case "$out" in
+    "302 https://"*.cloudflareaccess.com/*) echo "PASS $r" ;;
+    *) echo "FAIL $r -> $out"; fail=1 ;;
+  esac
 done
+echo "fail=$fail"
 ```
-**Every line must be a `302` to `...cloudflareaccess.com...` (or a `403` from Access). A `200`, `400`, `401`, `404` or
-`503` that comes from the app is a failure: that route is not covered. Stop and fix the application before anything
-else.** The last line, a path that does not exist, proves the application is host-wide rather than a list of paths.
-The probes use id `0` so they change nothing even if one fails.
+**Every line must say `PASS`, and the last line `fail=0`.** The script accepts exactly one outcome: a `302`
+redirect to a `cloudflareaccess.com` login. A bare `403` is **not** accepted, because the app also answers `403` itself
+(for example `PUT /api/upload` with a bad signature says `{"error":"bad signature"}`), so a `403` cannot prove
+Access answered. If your Access setup answers curl with something else, run `curl -i` on that one route: an Access
+response carries a `cf-access-*`/`CF-RAY` header set and an HTML or empty body, never the app's JSON `{"error": ...}`.
+Any line that is not Access's answer means that route is not covered: **stop and fix the application before
+anything else.** The last probe, a path that does not exist, proves the application is host-wide rather than a list
+of paths. The probes use id `0` so they change nothing even if one fails.
 
 Then, **logged in as her**, open the hostname: the page loads. And from the not-logged-in machine confirm the
 Worker's own default URL is dead: `curl -I https://gcse-revision-tool.<account>.workers.dev` must not reach the app
@@ -142,11 +150,13 @@ that is missing from the table below. When you add a route, add it here and to t
 | GET | /api/today | the queue |
 | GET | /api/coverage | per-subject coverage |
 | GET | /api/pending | the confirmation queue |
+| GET | /api/pending/notices | marks mismatch / skipped questions for drafts still waiting |
 | POST | /api/pending/:id/confirm | confirm a draft |
 | POST | /api/pending/:id/reject | reject a draft |
 | POST | /api/attempts | log an attempt (manual) |
 | GET | /api/calibration | calibration bias |
 | GET | /api/escalations | teacher escalation list |
+| GET | /api/answers | confirmed answers, for entering a teacher's mark |
 | POST | /api/attempts/:id/teacher-reading | record a teacher's mark |
 | POST | /api/upload-url | Shortcut: mint a signed upload URL (bearer) |
 | PUT | /api/upload | signed upload |
@@ -238,5 +248,14 @@ Anthropic Console.
   keeps failing, check `ANTHROPIC_API_KEY` and the Console for the real error.
 - **Rotating secrets:** re-run `wrangler secret put <NAME>`. Rotating `UPLOAD_SIGNING_KEY` invalidates any upload
   URL in flight (they last 10 minutes).
-- **Teacher marks** are recorded with `POST /api/attempts/:id/teacher-reading` `{"marks": n}`; there is no screen
-  for it in this build.
+- **Teacher marks** are entered on the Coverage screen ("Your teacher's marks"), bounded to the marks available.
+  Calibration shows nothing until 3 answers have one. This is the one place a typed mark exists: it is third-party
+  data. Her own marks are never typed; they come from the ticks.
+- **Mark-point wording is stored while a draft is pending.** The model returns each mark point's short wording
+  so the tick list can show it; it is kept in `draft_mark_point` and deleted when she confirms or rejects the draft.
+  This narrows "mark-scheme text is never stored" for her own database and only for the marking session; the
+  mark scheme itself is still never stored, and none of this may be committed to the repository or logged.
+- **Photographed paper scripts** are not supported by the Log screen's file picker (PDF only). Make the photos into one
+  PDF first (Shortcuts "Make PDF"). Full timed papers are expected to be sat on paper, so this is a known gap.
+- **Warnings reload with the drafts.** The marks-mismatch and skipped-question warnings are stored with the capture
+  and shown whenever its drafts are on screen, so a backgrounded tab does not lose them.

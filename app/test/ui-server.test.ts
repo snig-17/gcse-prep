@@ -6,7 +6,7 @@ import { ensureSeeded } from "../seed/bootstrap";
 import { buildConfirmEdits } from "../public/logic.js";
 import { mockDiagnosis } from "./helpers/claude-mock";
 
-const TABLES = ["mark_loss", "mark_reading", "attempt_statement", "question_attempt", "question", "paper", "mastery", "capture", "error_category", "exam_paper", "spec_statement"];
+const TABLES = ["draft_mark_point", "mark_loss", "mark_reading", "attempt_statement", "question_attempt", "question", "paper", "mastery", "capture", "error_category", "exam_paper", "spec_statement"];
 const PDF = new TextEncoder().encode("%PDF-1.7 fake");
 const api = (path: string, init?: RequestInit) => SELF.fetch(`https://app.test${path}`, init);
 const postJson = (path: string, body: unknown) => api(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -222,5 +222,134 @@ describe("the page and the Worker", () => {
     const cov = await (await api("/api/coverage")).json<any>();
     expect(cov["J277"].nextExam).toEqual(expect.objectContaining({ verified: false }));
     expect(cov["J277"].planEnd).not.toBe(cov["J277"].nextExam.date);
+  });
+});
+
+// ---- review round: mark points, notices on reload, teacher marks ----------------------------------
+const dump = async () => {
+  const tables = (await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name NOT LIKE 'd1_%'").all<{ name: string }>()).results;
+  let out = "";
+  for (const t of tables) out += JSON.stringify((await env.DB.prepare(`SELECT * FROM "${t.name}"`).all()).results) + "\n";
+  return out;
+};
+
+describe("mark-point wording lives with the pending draft only", () => {
+  async function drafted() {
+    const { captureId, codes } = await seededCapture();
+    mockDiagnosis([
+      { number: "1", marksAvailable: 3, marksAwarded: 2, statementCodes: [codes[0], codes[1]],
+        markPoints: [
+          { text: "MP-ALPHA collisions are more frequent", statementCode: codes[0], errorCategory: "described_not_explained" },
+          { text: "MP-BETA gives the unit", statementCode: codes[1], errorCategory: "missing_unit" },
+          { text: "MP-GAMMA uses the table", statementCode: codes[1], errorCategory: "data_not_quoted" },
+        ] },
+      { number: "2" },
+    ]);
+    await process(captureId);
+    return { codes, pending: await (await api("/api/pending")).json<any[]>() };
+  }
+  it("is stored with the draft and served to the tick list", async () => {
+    const { pending } = await drafted();
+    expect(pending[0].markPoints.map((p: any) => p.text)).toEqual(["MP-ALPHA collisions are more frequent", "MP-BETA gives the unit", "MP-GAMMA uses the table"]);
+    expect(pending[0].markPoints[1]).toEqual(expect.objectContaining({ errorCategory: "missing_unit" }));
+    expect(await dump()).toContain("MP-ALPHA");
+  });
+  it("is deleted on confirm: nothing of it survives anywhere", async () => {
+    const { pending } = await drafted();
+    for (const d of pending) await postJson(`/api/pending/${d.id}/confirm`, { edits: buildConfirmEdits(d, d.markPoints.length ? d.markPoints.map(() => true) : [true, true]) });
+    expect((await one<{ n: number }>("SELECT COUNT(*) n FROM draft_mark_point")).n).toBe(0);
+    expect(await dump()).not.toMatch(/MP-ALPHA|MP-BETA|MP-GAMMA|MP-WORDING/);
+  });
+  it("is deleted on reject", async () => {
+    const { pending } = await drafted();
+    for (const d of pending) await postJson(`/api/pending/${d.id}/reject`, {});
+    expect((await one<{ n: number }>("SELECT COUNT(*) n FROM draft_mark_point")).n).toBe(0);
+    expect(await dump()).not.toMatch(/MP-ALPHA|MP-WORDING/);
+  });
+  it("tick identity reaches the database: the unticked point's statement takes the loss", async () => {
+    const { pending, codes } = await drafted();
+    const d = pending[0];
+    const r = await postJson(`/api/pending/${d.id}/confirm`, { edits: buildConfirmEdits(d, [true, false, true]) });
+    expect(r.status).toBe(200);
+    const loss = await one<{ code: string; key: string }>(
+      "SELECT s.code, ec.key FROM mark_loss ml JOIN spec_statement s ON s.id = ml.statement_id JOIN error_category ec ON ec.id = ml.error_category_id WHERE ml.question_attempt_id = ?", d.id);
+    expect(loss).toEqual({ code: codes[1], key: "missing_unit" });
+    const marks = await one<{ marks_awarded: number }>("SELECT marks_awarded FROM question_attempt WHERE id = ?", d.id);
+    expect(marks.marks_awarded).toBe(2);
+  });
+  it("asks the model for it, and a malformed point is a diagnosis failure, never a leak", async () => {
+    const { captureId } = await seededCapture();
+    const f = mockDiagnosis([{ number: "1", markPoints: [{ text: "x", statementCode: "NOPE-LEAK-9", errorCategory: "spag" }] }]);
+    const r = await process(captureId);
+    const sent = JSON.parse((f.mock.calls[0] as any)[1].body);
+    expect(sent.output_config.format.schema.properties.questions.items.required).toContain("markPoints");
+    expect(JSON.stringify(sent.system)).toMatch(/markPoints/);
+    expect(r.status).toBe(502);
+    expect(await r.text()).not.toContain("NOPE-LEAK");
+  });
+  it("trims a model that over-reports points to the marks available", async () => {
+    const { captureId } = await seededCapture();
+    const pts = Array.from({ length: 5 }, (_, i) => ({ text: `p${i}`, statementCode: "", errorCategory: "spag" }));
+    mockDiagnosis([{ number: "1", marksAvailable: 2, markPoints: pts }]);
+    await process(captureId);
+    const [d] = await (await api("/api/pending")).json<any[]>();
+    expect(d.markPoints).toHaveLength(2);
+  });
+});
+
+describe("item 7 and 8 survive a lost response: notices come back with the drafts", () => {
+  it("serves the mismatch and skipped shapes from storage, then drops them when the drafts are resolved", async () => {
+    const { captureId, codes } = await seededCapture();
+    const PROSE = "Explain why the enzyme stops working at high temperature";
+    mockDiagnosis([{ number: "1", statementCodes: [codes[0]] }, { number: PROSE, statementCodes: [codes[1]] }]);
+    await process(captureId); // ... and imagine the response never reached the tab
+    const raw = await (await api("/api/pending/notices")).text();
+    const notices = JSON.parse(raw);
+    expect(notices).toHaveLength(1);
+    expect(notices[0].captureId).toBe(captureId);
+    expect(notices[0].totalMarksMismatch).toEqual({ expected: 110, actual: 4 });
+    expect(notices[0].skippedQuestions).toEqual([{ position: 2, shape: expect.stringMatching(/chars/) }]);
+    expect(raw).not.toContain("enzyme");
+    for (const d of await (await api("/api/pending")).json<any[]>()) await postJson(`/api/pending/${d.id}/reject`, {});
+    expect(await (await api("/api/pending/notices")).json()).toEqual([]);
+  });
+  it("a capture with nothing to warn about still lists, with empty warnings", async () => {
+    const { captureId, codes } = await seededCapture();
+    // exactly the paper's 110 marks in one question
+    mockDiagnosis([{ number: "1", marksAvailable: 110, marksAwarded: 100, statementCodes: [codes[0]], markPoints: [] }]);
+    await process(captureId);
+    const [n] = await (await api("/api/pending/notices")).json<any[]>();
+    expect(n.totalMarksMismatch).toBeUndefined();
+    expect(n.skippedQuestions).toEqual([]);
+  });
+});
+
+describe("teacher's marks close the calibration loop", () => {
+  async function confirmedThree() {
+    const { captureId, codes } = await seededCapture();
+    mockDiagnosis([
+      { number: "1", marksAvailable: 6, marksAwarded: 6, questionType: "extended_levels", statementCodes: [codes[0]] },
+      { number: "2", marksAvailable: 6, marksAwarded: 6, questionType: "extended_levels", statementCodes: [codes[1]] },
+      { number: "3", marksAvailable: 6, marksAwarded: 6, questionType: "extended_levels", statementCodes: [codes[2]] },
+    ]);
+    await process(captureId);
+    const pending = await (await api("/api/pending")).json<any[]>();
+    const answersBefore = await (await api("/api/answers")).json<any[]>();
+    expect(answersBefore).toEqual([]); // drafts are not answers
+    for (const d of pending) await postJson(`/api/pending/${d.id}/confirm`, { edits: buildConfirmEdits(d, Array(6).fill(true)) });
+    return await (await api("/api/answers")).json<any[]>();
+  }
+  it("lists confirmed answers and accepts a bounded teacher mark; three of them give a calibration figure", async () => {
+    const answers = await confirmedThree();
+    expect(answers).toHaveLength(3);
+    expect(answers[0]).toEqual(expect.objectContaining({ marksAvailable: 6, selfMarks: 6, teacherMarks: null, paperCode: "4BI1/1B" }));
+    expect((await (await api("/api/calibration")).json<any>()).bias).toBeNull();
+    // above the marks available is refused
+    expect((await postJson(`/api/attempts/${answers[0].attemptId}/teacher-reading`, { marks: 7 })).status).toBe(400);
+    for (const a of answers) expect((await postJson(`/api/attempts/${a.attemptId}/teacher-reading`, { marks: 4 })).status).toBe(201);
+    const bias = (await (await api("/api/calibration")).json<any>()).bias;
+    expect(bias.sampleSize).toBe(3);
+    expect(bias.meanGapPercent).toBeCloseTo(((6 - 4) / 6) * 100);
+    expect((await (await api("/api/answers")).json<any[]>())[0].teacherMarks).toBe(4);
   });
 });

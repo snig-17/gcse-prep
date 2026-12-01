@@ -37,6 +37,7 @@
           </select>
         </label>
         <label>Marked script (PDF from GoodNotes) <input id="file" type="file" accept="application/pdf"></label>
+        <p class="muted small">PDF only. Photographed paper scripts (a timed paper sat on paper) are not supported by this file picker: make the photos into one PDF first, for example with the Shortcuts "Make PDF" action.</p>
         <label>Mark scheme (paste the text) <textarea id="markscheme" rows="6" required></textarea></label>
         <p class="muted small">The mark scheme is sent for marking and is not stored.</p>
         <button type="submit" id="go">Upload and mark</button>
@@ -55,6 +56,9 @@
       <div id="calibration"></div>
       <h2>Take to your teacher</h2>
       <div id="escalations"></div>
+      <h2>Your teacher's marks</h2>
+      <div id="answers"></div>
+      <p id="answers-status" role="status"></p>
     </section>
   </main>
 
