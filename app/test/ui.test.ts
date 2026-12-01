@@ -399,8 +399,32 @@ describe("design 7.2a: a levels-marked answer gets a level picker, never a tick 
     const d = levelsDraft();
     expect(buildLevelConfirmEdits(d, 3).losses).toEqual([]);
     expect(buildLevelConfirmEdits(d, 3).statements.every((s: any) => s.correct)).toBe(true);
-    // a lower band lost marks and nothing says which statement they were lost on
-    expect(buildLevelConfirmEdits(d, 1).statements.every((s: any) => s.correct === false)).toBe(true);
+  });
+
+  // ---- IMPORTANT (open finding 2): a strong answer must not destroy evidence ----
+  // A sub-top band used to write `correct: false` for every statement the answer touched. That is
+  // not withholding credit, it is asserting a failure the mark scheme cannot attribute: it demotes
+  // a `retained` statement to `attempted`, clears its timed anchor, and stamps lastFailureAt, which
+  // voids any CORRECT answer at the same instant elsewhere in that paper. A Level 3 of 4 on a
+  // 16-marker is 9-12 marks - grade-9 territory - not a failed attempt.
+  it("a band below the top ABSTAINS: no statement evidence either way", () => {
+    const d = levelsDraft();
+    for (const band of [0, 1, 2]) {
+      const edits = buildLevelConfirmEdits(d, band);
+      expect(edits.statements, `band ${band}`).toEqual([]);
+      expect(edits.losses, `band ${band}`).toEqual([]);
+      // the marks still reach the ledger: abstaining is about topic evidence, not the score
+      expect(edits.marksAwarded, `band ${band}`).toBeGreaterThan(0);
+    }
+    // No payload from a levels card may ever assert a statement failure.
+    for (const band of [0, 1, 2, 3]) {
+      expect(buildLevelConfirmEdits(d, band).statements.some((s: any) => s.correct === false)).toBe(false);
+    }
+  });
+
+  it("says out loud that a sub-top band records nothing about her topics", () => {
+    expect(draftRevealHtml(levelsDraft(), 1)).toMatch(/neither credits them nor counts against them/);
+    expect(draftRevealHtml(levelsDraft(), 3)).toMatch(/top band credits every topic/);
   });
 
   it("says nothing of the AI's reading until she has locked her level", () => {

@@ -2,7 +2,7 @@
 // Nothing is seeded by the test: production seeding must populate an empty database itself.
 import { SELF, env } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { buildConfirmEdits, todayItemHtml } from "../public/logic.js";
+import { buildConfirmEdits, buildLevelConfirmEdits, todayItemHtml } from "../public/logic.js";
 import { mockDiagnosis } from "./helpers/claude-mock";
 
 const TABLES = ["draft_level", "draft_mark_point", "mark_loss", "mark_reading", "attempt_statement", "question_attempt", "question", "paper", "mastery", "capture", "error_category", "exam_paper", "spec_statement"];
@@ -263,5 +263,99 @@ describe("end to end: no sequence of self-tests can reach retained", () => {
     }
     const statementId = (await env.DB.prepare("SELECT id FROM spec_statement WHERE code = ?").bind(a).first<{ id: number }>())!.id;
     expect((await stateOf(statementId))!.state).toBe("retained");
+  });
+});
+
+// ---- IMPORTANT (open finding 2): a strong answer must not destroy evidence ----
+// A sub-top band used to write `correct: false` for every statement the answer touched, which
+// db/mastery.ts reads as a closed-book FAILURE: it demoted a `retained` statement to `attempted`,
+// cleared lastTimedCorrectAt, and stamped lastFailureAt - which voids any correct answer at the
+// same instant elsewhere in the same paper. Spec 7.4 licenses withholding credit, not asserting a
+// failure the mark scheme cannot attribute. An 11-of-16 is not a failed attempt.
+describe("end to end: a strong levels answer does not destroy evidence", () => {
+  const stateOf = (statementId: number) =>
+    env.DB.prepare("SELECT state, last_timed_correct_at AS anchor, last_failure_at AS failure FROM mastery WHERE statement_id = ?")
+      .bind(statementId)
+      .first<{ state: string; anchor: string | null; failure: string | null }>();
+  const idOf = async (code: string) =>
+    (await env.DB.prepare("SELECT id FROM spec_statement WHERE code = ?").bind(code).first<{ id: number }>())!.id;
+
+  /** Two uploaded timed papers a gap apart: the only honest route to `retained`. */
+  async function certifyRetained(code: string): Promise<void> {
+    for (const d of [40, 20]) {
+      const captureId = await uploadFixtureScript();
+      mockDiagnosis([{ number: "1", marksAvailable: 2, marksAwarded: 2, statementCodes: [code] }]);
+      const proc = await postJson(`/api/captures/${captureId}/process`, {
+        paperCode: "4BI1/1B", series: "2024-06", markSchemeText: "ms",
+        conditions: "closed_timed", satAt: new Date(Date.now() - d * 86_400_000).toISOString(),
+      });
+      expect(proc.status).toBe(200);
+      const [draft] = await getJson("/api/pending");
+      expect((await postJson(`/api/pending/${draft.id}/confirm`, { edits: buildConfirmEdits(draft, [true, true]) })).status).toBe(200);
+    }
+    expect((await stateOf(await idOf(code)))!.state).toBe("retained");
+  }
+
+  it("a Level 3 of 4 on a 16-marker leaves a retained statement retained", async () => {
+    await getJson("/api/coverage");
+    const [a] = await bioCodes(1);
+    await certifyRetained(a);
+    const before = (await stateOf(await idOf(a)))!;
+
+    const captureId = await uploadFixtureScript();
+    mockDiagnosis([
+      {
+        number: "6", marksAvailable: 16, marksAwarded: 9, questionType: "extended_levels", statementCodes: [a],
+        levels: [
+          { level: 1, marksFrom: 1, marksTo: 4, text: "L1" },
+          { level: 2, marksFrom: 5, marksTo: 8, text: "L2" },
+          { level: 3, marksFrom: 9, marksTo: 12, text: "L3" },
+          { level: 4, marksFrom: 13, marksTo: 16, text: "L4" },
+        ],
+      },
+    ]);
+    await postJson(`/api/captures/${captureId}/process`, { paperCode: "4BI1/1B", series: "2024-06", markSchemeText: "ms" });
+    const [d] = await getJson("/api/pending");
+    const edits = buildLevelConfirmEdits(d, 2); // Level 3 of 4: 9-12 of 16, grade-9 territory
+    expect(edits.statements).toEqual([]);
+    expect((await postJson(`/api/pending/${d.id}/confirm`, { edits })).status).toBe(200);
+
+    const after = (await stateOf(await idOf(a)))!;
+    expect(after.state).toBe("retained");
+    expect(after.anchor).toBe(before.anchor);
+    expect(after.failure).toBe(before.failure);
+    // The marks are still in the ledger, and the answer is still on the escalation list, which
+    // is where 7.2a says a levels answer's real check lives.
+    const marks = await env.DB.prepare("SELECT marks_awarded AS m FROM question_attempt WHERE id = ?").bind(d.id).first<{ m: number }>();
+    expect(marks!.m).toBe(10);
+    expect((await getJson("/api/escalations")).escalations.some((e: any) => e.attemptId === d.id)).toBe(true);
+  });
+
+  it("a sub-top band on one question does not void a correct answer elsewhere in the same paper", async () => {
+    await getJson("/api/coverage");
+    const [a, b] = await bioCodes(2);
+    await certifyRetained(b);
+    const before = (await stateOf(await idOf(b)))!;
+
+    // One paper, one instant: a short question she got right on `a`, and a Level 2 of 3 16-marker
+    // touching `b`. The levels answer must not reach back and void the short question's evidence.
+    const captureId = await uploadFixtureScript();
+    mockDiagnosis([
+      { number: "1", marksAvailable: 2, marksAwarded: 2, statementCodes: [a] },
+      { number: "6", marksAvailable: 16, marksAwarded: 9, questionType: "extended_levels", statementCodes: [a, b] },
+    ]);
+    await postJson(`/api/captures/${captureId}/process`, {
+      paperCode: "4BI1/1B", series: "2024-06", markSchemeText: "ms", conditions: "closed_timed",
+    });
+    const pending = await getJson("/api/pending");
+    const levels = pending.find((p: any) => p.questionType === "extended_levels");
+    const short = pending.find((p: any) => p.questionType !== "extended_levels");
+    expect((await postJson(`/api/pending/${levels.id}/confirm`, { edits: buildLevelConfirmEdits(levels, 1) })).status).toBe(200);
+    expect((await postJson(`/api/pending/${short.id}/confirm`, { edits: buildConfirmEdits(short, [true, true]) })).status).toBe(200);
+
+    expect((await stateOf(await idOf(a)))!.state).toBe("correct"); // credited, not voided
+    expect((await stateOf(await idOf(a)))!.failure).toBeNull();
+    expect((await stateOf(await idOf(b)))!.state).toBe("retained");
+    expect((await stateOf(await idOf(b)))!.anchor).toBe(before.anchor);
   });
 });

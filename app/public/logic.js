@@ -95,9 +95,21 @@ export function levelMarks(level) {
 /**
  * The confirm payload for a levels draft, from the level she picked. No loss can be attributed:
  * a levels mark scheme names no per-mark points, so nothing says WHICH statement a missing mark
- * belongs to. The same rule the capture pipeline applies to its own unattributed drafts therefore
- * applies here - credit a statement only when she picked the TOP band, and otherwise credit none,
- * because marks were lost and nothing says where.
+ * belongs to. So: credit every statement on the TOP band, and on any band below it ABSTAIN -
+ * `statements: []`, no statement evidence either way.
+ *
+ * WHY ABSTAIN RATHER THAN `correct: false`. Writing false is not withholding credit, it is
+ * asserting a FAILURE the mark scheme cannot attribute, and db/mastery.ts treats a closed-book
+ * failure as strong evidence: it demotes a `retained` statement to `attempted`, clears
+ * `lastTimedCorrectAt`, and stamps `lastFailureAt`, which voids any CORRECT answer at the same
+ * instant anywhere else in that paper. So a Level 3 of 4 on a 16-marker - 9-12 marks, grade-9
+ * territory - used to destroy a statement's genuine timed evidence and could wipe a whole
+ * paper's evidence for every statement the 16-marker touched. Spec 7.4 licenses withholding
+ * credit, not asserting a failure: an 11-of-16 is not a failed attempt.
+ *
+ * Nothing is lost by abstaining. The marks stay in the ledger (marksAwarded is still recorded,
+ * so calibration and the mark readings are unaffected), and the answer stays on the escalation
+ * list, which 7.2a says is where a levels answer's real check lives.
  */
 export function buildLevelConfirmEdits(draft, chosenIndex) {
   const levels = draft.levels ?? [];
@@ -108,7 +120,7 @@ export function buildLevelConfirmEdits(draft, chosenIndex) {
   return {
     marksAwarded,
     losses: [],
-    statements: (draft.statements ?? []).map((s) => ({ statementId: s.statementId, correct: topBand })),
+    statements: topBand ? (draft.statements ?? []).map((s) => ({ statementId: s.statementId, correct: true })) : [],
   };
 }
 
@@ -193,7 +205,15 @@ export function levelRevealHtml(draft, chosenIndex) {
   if (!chosen) return `<p class="flag">Pick the level your answer meets first.</p>`;
   const mine = Math.min(levelMarks(chosen), draft.marksAvailable);
   const inBand = draft.marksAwarded >= chosen.marksFrom && draft.marksAwarded <= chosen.marksTo;
+  // What a band below the top records about her topics: nothing, in either direction. Said out
+  // loud, because the alternative she might assume - that a good-but-not-top answer counts
+  // against those topics - is what the code used to do, and it is not true (buildLevelConfirmEdits).
+  const topBand = chosenIndex === levels.length - 1;
+  const evidence = topBand
+    ? `<p class="muted small">The top band credits every topic this answer covers.</p>`
+    : `<p class="muted small">This records the marks, and nothing either way about the topics it covers: a levels mark scheme cannot say which topic a missing mark came from, so it neither credits them nor counts against them.</p>`;
   return `<p class="compare">You judged this <strong>Level ${esc(chosen.level)}</strong> (${esc(chosen.marksFrom)}–${esc(chosen.marksTo)} marks), which records ${esc(mine)} of ${esc(draft.marksAvailable)}. The AI read it as ${esc(draft.marksAwarded)} of ${esc(draft.marksAvailable)}.</p>
+  ${evidence}
   <p class="flag">${
     inBand
       ? "That sits inside the level you picked."
